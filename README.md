@@ -40,6 +40,8 @@ cargo build --release -p calcite-server
 
 The binary lands in `target/release`. Add `--features gui` to include the server window.
 
+On macOS (Intel or Apple Silicon), the same commands work as-is with the system bash; Xcode Command Line Tools provide the C compiler.
+
 On Windows, run the same commands in Git Bash with Rust's GNU toolchain and [MinGW-w64](https://github.com/niXman/mingw-builds-binaries/releases) on your PATH. MSVC can't compile one of the C dependencies.
 
 ```sh
