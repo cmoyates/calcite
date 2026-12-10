@@ -289,7 +289,6 @@ pub struct Game {
     custom_spawners: spawning::CustomSpawners,
     game_tests: gametest::GameTests,
     brush_dispenser_failed: bool,
-    tnt_dispenser_failed: bool,
     usage: Option<crate::usage_stats::UsageStats>,
 }
 
@@ -361,7 +360,6 @@ impl Game {
             custom_spawners: spawning::CustomSpawners::new(),
             game_tests: gametest::GameTests::default(),
             brush_dispenser_failed: false,
-            tnt_dispenser_failed: false,
             usage: crate::usage_stats::UsageStats::start(),
         };
         game.shared.world.rules.set_features(&game.packs.features.names());

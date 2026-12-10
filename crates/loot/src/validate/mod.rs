@@ -34,6 +34,15 @@ pub const ADDITIONAL_COST: &str = "additional_cost_component_allowed";
 pub struct Problem {
     pub path: String,
     pub description: String,
+    /// ProblemReporter.Problem.isError (26.4): missing parameters and recursion; the rest are warnings.
+    pub error: bool,
+}
+
+impl Problem {
+    /// ProblemReporter.Problem.descriptionWithLevel.
+    pub fn with_level(&self) -> String {
+        format!("{}{}", if self.error { "[Error] " } else { "[Warning] " }, self.description)
+    }
 }
 
 #[derive(Default)]
@@ -111,11 +120,15 @@ pub fn target_param(target: EntityTarget) -> &'static str {
 
 impl Checker<'_> {
     pub fn report(&mut self, scope: &Scope, description: String, fatal: bool) {
+        self.report_problem(scope, description, fatal, fatal);
+    }
+
+    fn report_problem(&mut self, scope: &Scope, description: String, fatal: bool, error: bool) {
         if self.reported.iter().any(|(id, known)| *id == scope.id && *known == description) {
             return;
         }
         self.reported.push((scope.id, description.clone()));
-        self.found.problems.push(Problem { path: scope.path.clone(), description });
+        self.found.problems.push(Problem { path: scope.path.clone(), description, error });
         self.found.fatal |= fatal;
     }
 
@@ -126,7 +139,7 @@ impl Checker<'_> {
             .map(|param| format!("<parameter minecraft:{param}>"))
             .collect();
         if !missing.is_empty() {
-            self.report(scope, format!("Parameters [{}] are not provided in this context", missing.join(", ")), false);
+            self.report_problem(scope, format!("Parameters [{}] are not provided in this context", missing.join(", ")), false, true);
         }
     }
 

@@ -1,5 +1,5 @@
 use calcite_java::{hash_map_order, string_hash};
-use calcite_loot::validate::{Field, fields};
+use calcite_loot::validate::{Field, Problem, fields};
 use calcite_loot::{LootCondition, LootData};
 
 use crate::definition::{Instance, Trigger};
@@ -13,19 +13,23 @@ pub fn report(criteria: &[(String, Instance)], data: &LootData) -> Option<String
     for (name, instance) in criteria {
         collect(name, instance, &mut found);
     }
-    let mut grouped: Vec<(String, Vec<String>)> = Vec::new();
+    let mut grouped: Vec<(String, Vec<Problem>)> = Vec::new();
     for problem in fields(data, &found) {
         match grouped.iter_mut().find(|(path, _)| *path == problem.path) {
-            Some((_, descriptions)) if descriptions.contains(&problem.description) => {}
-            Some((_, descriptions)) => descriptions.push(problem.description),
-            None => grouped.push((problem.path, vec![problem.description])),
+            Some((_, problems)) if problems.iter().any(|known| known.description == problem.description) => {}
+            Some((_, problems)) => problems.push(problem),
+            None => grouped.push((problem.path.clone(), vec![problem])),
         }
+    }
+    // ProblemReporter.Collector.getReport (26.4): errors first, each with its level.
+    for (_, problems) in &mut grouped {
+        problems.sort_by_key(|problem| !problem.error);
     }
     if grouped.is_empty() {
         return None;
     }
     let hashes: Vec<i32> = grouped.iter().map(|(path, _)| string_hash(path)).collect();
-    let lines: Vec<String> = hash_map_order(&hashes).into_iter().map(|index| format!(" at {}: {}", grouped[index].0, grouped[index].1.join("; "))).collect();
+    let lines: Vec<String> = hash_map_order(&hashes).into_iter().map(|index| format!(" at {}: {}", grouped[index].0, grouped[index].1.iter().map(Problem::with_level).collect::<Vec<_>>().join("; "))).collect();
     Some(lines.join("\n"))
 }
 

@@ -1,7 +1,7 @@
 use crate::world::block_entities::ReleaseStatus;
 use std::sync::LazyLock;
 
-use super::super::game_events::Context;
+use super::super::game_events::{BLOCK_CHANGE, Context};
 use calcite_data::waxed_block;
 use calcite_items::ItemStack;
 
@@ -29,18 +29,19 @@ pub(super) enum Sheared {
 }
 
 impl Level {
-    pub(super) fn dispense_glowstone(&mut self, source: Source, mut stack: ItemStack) -> Done {
+    /// ChargeRespawnAnchorDispenseBehavior: `Err` hands glowstone on to equip_sulfur_cube, drop_item.
+    pub(super) fn dispense_glowstone(&mut self, source: Source, mut stack: ItemStack) -> Result<Done, ItemStack> {
         let target = source.target();
         let state = self.block(target);
         if state.block() != *RESPAWN_ANCHOR {
-            return Done::ok(self.spit(source, stack));
+            return Err(stack);
         }
         if value(state, CHARGES) == Some(MAX_CHARGES) {
-            return Done::failed(stack);
+            return Ok(Done::stopped(stack));
         }
         self.charge_anchor(state, target, None);
         stack.count -= 1;
-        Done::ok(stack)
+        Ok(Done::ok(stack))
     }
 
     pub(super) fn dispense_shears(&mut self, source: Source, mut stack: ItemStack) -> Sheared {
@@ -76,10 +77,12 @@ impl Level {
         let Some(waxed) = waxed_block(state.block()).map(|block| block.default_state().with_properties_of(state)) else {
             return Done::ok(self.spit(source, stack));
         };
-        self.set_block(target, waxed, UPDATE_ALL);
-        self.level_event(WAX_ON_EVENT, target, 0);
-        self.play_sound(*WAX_ON_SOUND, target, 1.0, 1.0);
+        // BlockTransformer.transformBlock (26.4): consume, set, sound, particle event, then BLOCK_CHANGE.
         stack.count -= 1;
+        self.set_block(target, waxed, UPDATE_ALL);
+        self.play_sound(*WAX_ON_SOUND, target, 1.0, 1.0);
+        self.level_event(WAX_ON_EVENT, target, 0);
+        self.block_game_event(BLOCK_CHANGE, target, Context::of(None, Some(waxed)));
         Done::ok(stack)
     }
 }

@@ -2,6 +2,8 @@ use calcite_data::GameEvent;
 use calcite_items::{ItemStack, Patch};
 
 use super::Game;
+use super::play::body::Footstep;
+use super::sounds::NEUTRAL;
 use super::entities::{Behavior, Entity, vibration_source};
 use crate::world::game_events::Context;
 
@@ -38,9 +40,15 @@ impl Game {
         }
         let spawned = match self.dispensed_projectile(&stack) {
             Some((projectile, shot)) => {
-                if shot.overrides_event() {
-                    self.shared.world.levels[level].level_event(shot.event, block, 0);
-                    self.send_level_events(level);
+                // OminousItemSpawner.spawnProjectile (26.4): only an explicit behavior sound, from the spawner's random.
+                if let Some(sound) = shot.sound() {
+                    let Some(spawner) = self.entities[level].get_mut(id) else {
+                        return;
+                    };
+                    let volume = sound.volume.sample(&mut spawner.random);
+                    let pitch = sound.pitch.sample(&mut spawner.random);
+                    let step = Footstep { sound: crate::world::blocks::sound_event(sound.sound), volume, pitch, position };
+                    self.play_footstep(level, &step, NEUTRAL, None);
                 }
                 let spawned = projectile.id;
                 self.launch_projectile(level, projectile, &shot, (position, DOWN), &stack);

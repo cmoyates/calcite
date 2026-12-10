@@ -20,7 +20,7 @@ impl Level {
         };
         if !leftover.is_empty() {
             self.spawn_item(source.pos, source.facing, leftover);
-            self.dispensed(source, true);
+            self.overflow_click(source);
         }
         stack
     }

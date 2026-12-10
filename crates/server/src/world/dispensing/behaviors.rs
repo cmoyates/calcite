@@ -63,18 +63,46 @@ enum Behavior {
     Registered,
 }
 
+/// A sound a behavior plays on success in place of the click (`DispenseBehavior.playSuccessSound`).
+#[derive(Clone, Copy)]
+pub struct Cue {
+    pub event: u32,
+    pub position: [f64; 3],
+    pub volume: f32,
+    pub pitch: f32,
+}
+
+/// How a behavior list ended (`DispenseBehavior.dispense`).
+#[derive(Clone, Copy)]
+pub enum Outcome {
+    /// A behavior succeeded: its animation, then its success sound (the click when `None`).
+    Success(Option<Cue>),
+    /// Every behavior failed: the failure click, then the default animation.
+    Exhausted,
+    /// A behavior failed and stopped the list: its animation, then its failure click.
+    Stopped,
+}
+
 pub(super) struct Done {
     pub kept: ItemStack,
-    pub success: bool,
+    pub outcome: Outcome,
 }
 
 impl Done {
     pub fn ok(kept: ItemStack) -> Done {
-        Done { kept, success: true }
+        Done { kept, outcome: Outcome::Success(None) }
+    }
+
+    pub fn cued(kept: ItemStack, cue: Cue) -> Done {
+        Done { kept, outcome: Outcome::Success(Some(cue)) }
     }
 
     pub fn failed(kept: ItemStack) -> Done {
-        Done { kept, success: false }
+        Done { kept, outcome: Outcome::Exhausted }
+    }
+
+    pub fn stopped(kept: ItemStack) -> Done {
+        Done { kept, outcome: Outcome::Stopped }
     }
 }
 
@@ -124,7 +152,10 @@ impl Level {
             Behavior::EmptyBucket => Some(self.dispense_empty_bucket(source, stack)),
             Behavior::GlassBottle => self.dispense_glass_bottle(source, stack),
             Behavior::Potion => Some(self.dispense_potion(source, stack)),
-            Behavior::Glowstone => Some(self.dispense_glowstone(source, stack)),
+            Behavior::Glowstone => match self.dispense_glowstone(source, stack) {
+                Ok(done) => Some(done),
+                Err(stack) => return self.defer_to_entities(source, stack, Reach::Swallow),
+            },
             Behavior::Shears => match self.dispense_shears(source, stack) {
                 Sheared::Hive(done) => Some(done),
                 Sheared::Elsewhere(stack) => return self.defer_to_entities(source, stack, Reach::Shear),
@@ -141,19 +172,52 @@ impl Level {
         let Some(done) = done else {
             return Dispensed::Unported;
         };
-        self.dispensed(source, done.success);
+        self.dispense_ended(source, done.outcome);
         Dispensed::Kept(done.kept)
     }
 
     pub(super) fn dispensed(&mut self, source: Source, success: bool) {
-        self.dispense_click(source, if success { DISPENSED } else { DISPENSE_FAILED });
+        self.dispense_ended(source, if success { Outcome::Success(None) } else { Outcome::Exhausted });
     }
 
-    pub(super) fn dispense_click(&mut self, source: Source, event: i32) {
-        self.level_event(event, source.pos, 0);
+    /// DispenseBehavior.dispense's closing animation and sound.
+    pub fn dispense_ended(&mut self, source: Source, outcome: Outcome) {
+        match outcome {
+            Outcome::Success(cue) => {
+                self.dispense_smoke(source);
+                match cue {
+                    Some(cue) => self.play_sound_at(cue.event, cue.position, cue.volume, cue.pitch, false),
+                    None => self.level_event(DISPENSED, source.pos, 0),
+                }
+            }
+            Outcome::Exhausted => {
+                self.level_event(DISPENSE_FAILED, source.pos, 0);
+                self.dispense_smoke(source);
+            }
+            Outcome::Stopped => {
+                self.dispense_smoke(source);
+                self.level_event(DISPENSE_FAILED, source.pos, 0);
+            }
+        }
+    }
+
+    /// DispenseBehavior.addToInventoryOrDispense: an overflowing remainder clicks before its animation.
+    pub(super) fn overflow_click(&mut self, source: Source) {
+        self.level_event(DISPENSED, source.pos, 0);
+        self.dispense_smoke(source);
+    }
+
+    fn dispense_smoke(&mut self, source: Source) {
         self.level_event(DISPENSE_SMOKE, source.pos, source.facing as i32);
     }
 
+    /// The point half a block out of the dispenser's face, where its own sounds play.
+    pub(super) fn dispenser_mouth(source: Source) -> [f64; 3] {
+        let step = source.facing.offset().map(f64::from);
+        std::array::from_fn(|axis| f64::from(source.pos[axis]) + 0.5 + 0.5 * step[axis])
+    }
+
+    /// DispenseBehavior.dispense around an item another behavior already dropped (`drop_item`).
     pub(super) fn dispense_default(&mut self, source: Source, stack: ItemStack) -> ItemStack {
         let kept = self.spit(source, stack);
         self.dispensed(source, true);

@@ -34,6 +34,7 @@ const LIFT: f64 = 0.2;
 const ACCURACY: f64 = 6.0;
 const DEVIATION: f64 = 0.017_227_5;
 
+pub use behaviors::Cue;
 pub use entities::{EntityDispense, Reach};
 
 pub enum Dispensed {

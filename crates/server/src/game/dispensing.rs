@@ -14,7 +14,8 @@ use super::spawn_eggs::create_placed;
 use crate::physics::Aabb;
 use crate::world::fluids::Poured;
 use crate::world::game_events::Context;
-use crate::world::dispensing::{EntityDispense, Reach, Source, is_wither_skull};
+use crate::world::blocks::sound_event;
+use crate::world::dispensing::{Cue, EntityDispense, Reach, Source, is_wither_skull};
 use crate::world::interaction::block_center;
 
 const WEAR: i32 = 1;
@@ -28,13 +29,61 @@ pub(super) struct Shot {
     lift: f64,
     power: f32,
     uncertainty: f32,
-    pub event: i32,
+    event: i32,
     spread: Option<f64>,
 }
 
+/// A float provider of a dispense_behavior sound.
+#[derive(Clone, Copy)]
+pub(super) enum Sampled {
+    Constant(f32),
+    Uniform { min: f32, max: f32 },
+    Trapezoid { min: f32, max: f32, plateau: f32 },
+}
+
+impl Sampled {
+    pub fn sample(self, random: &mut impl RandomSource) -> f32 {
+        match self {
+            Sampled::Constant(value) => value,
+            Sampled::Uniform { min, max } => min + random.next_float() * (max - min),
+            Sampled::Trapezoid { min, max, plateau } => {
+                let range = max - min;
+                let plateau_start = (range - plateau) / 2.0;
+                let plateau_end = range - plateau_start;
+                min + random.next_float() * plateau_end + random.next_float() * plateau_start
+            }
+        }
+    }
+}
+
+/// ShootProjectileDispenseBehavior.DispenseSound.
+#[derive(Clone, Copy)]
+pub(super) struct LaunchSound {
+    pub sound: &'static str,
+    pub volume: Sampled,
+    pub pitch: Sampled,
+}
+
+const DEFAULT_LAUNCH: LaunchSound = LaunchSound { sound: "minecraft:block.dispenser.launch", volume: Sampled::Constant(1.0), pitch: Sampled::Constant(1.2) };
+
 impl Shot {
-    pub fn overrides_event(&self) -> bool {
-        self.event != dispense().event
+    /// The `sound` of the item's shoot_projectile behavior (data/minecraft/dispense_behavior), keyed by the
+    /// 26.3 dispense event projectiles.toml still names; `None` plays DEFAULT_LAUNCH.
+    pub fn sound(&self) -> Option<LaunchSound> {
+        match self.event {
+            1004 => Some(LaunchSound { sound: "minecraft:entity.firework_rocket.shoot", volume: Sampled::Constant(1.0), pitch: Sampled::Constant(1.2) }),
+            1018 => Some(LaunchSound {
+                sound: "minecraft:entity.blaze.shoot",
+                volume: Sampled::Constant(2.0),
+                pitch: Sampled::Trapezoid { min: 0.8, max: 1.2, plateau: 0.0 },
+            }),
+            1051 => Some(LaunchSound {
+                sound: "minecraft:entity.wind_charge.throw",
+                volume: Sampled::Constant(0.5),
+                pitch: Sampled::Uniform { min: 0.333_333_34, max: 0.5 },
+            }),
+            _ => None,
+        }
     }
 }
 
@@ -57,7 +106,14 @@ impl Game {
                 self.dispense_tnt_block(level, &area, request);
                 return;
             }
-            Reach::Ignite => self.ignite_from_dispenser(level, &area, &request.stack),
+            Reach::Ignite => {
+                if self.ignite_sulfur_cube(level, &area) {
+                    self.shared.world.levels[level].finish_ignite(request.source, request.stack);
+                    self.send_level_events(level);
+                    return;
+                }
+                None
+            }
             Reach::Place => {
                 let obstacles = self.building_blockers(level, &area);
                 let world = &mut self.shared.world.levels[level];
@@ -83,8 +139,8 @@ impl Game {
                 } else if let Some((kept, success)) = self.dispense_carved_pumpkin(level, request.source, &request.stack) {
                     self.shared.world.levels[level].finish_dispense(request.source, kept, success);
                 } else if self.dispense_tool_on_mobs(level, &area, request.source, &request.stack) {
-                } else if let Some((kept, event)) = self.shoot_from_dispenser(level, request.source, &request.stack) {
-                    self.shared.world.levels[level].finish_dispense_with(request.source, kept, event);
+                } else if let Some((kept, cue)) = self.shoot_from_dispenser(level, request.source, &request.stack) {
+                    self.shared.world.levels[level].finish_dispense_cued(request.source, kept, cue);
                 }
                 self.send_level_events(level);
                 return;
@@ -106,6 +162,9 @@ impl Game {
         if self.shared.world.levels[level].place_golem_head(target) {
             let mut kept = stack.clone();
             kept.count -= 1;
+            return Some((kept, true));
+        }
+        if let Some(kept) = self.feed_from_dispenser(level, &block_area(target), stack) {
             return Some((kept, true));
         }
         Some(match self.equip_from_dispenser(level, &block_area(target), stack) {
@@ -142,7 +201,8 @@ impl Game {
         blockers
     }
 
-    fn shoot_from_dispenser(&mut self, level: usize, source: Source, stack: &ItemStack) -> Option<(ItemStack, i32)> {
+    /// ShootProjectileDispenseBehavior: launch, then its sound (sampled from the level random) half a block out.
+    fn shoot_from_dispenser(&mut self, level: usize, source: Source, stack: &ItemStack) -> Option<(ItemStack, Cue)> {
         let (entity, shot) = self.dispensed_projectile(stack)?;
         let step = source.facing.offset().map(f64::from);
         let lift = [0.0, shot.lift, 0.0];
@@ -150,7 +210,12 @@ impl Game {
         self.launch_projectile(level, entity, &shot, (position, step), stack);
         let mut kept = stack.clone();
         kept.count -= 1;
-        Some((kept, shot.event))
+        let sound = shot.sound().unwrap_or(DEFAULT_LAUNCH);
+        let random = &mut self.shared.world.levels[level].random;
+        let volume = sound.volume.sample(random);
+        let pitch = sound.pitch.sample(random);
+        let mouth = std::array::from_fn(|axis| f64::from(source.pos[axis]) + CENTER + CENTER * step[axis]);
+        Some((kept, Cue { event: sound_event(sound.sound), position: mouth, volume, pitch }))
     }
 
     pub(super) fn launch_projectile(&mut self, level: usize, mut entity: Entity, shot: &Shot, (position, step): ([f64; 3], [f64; 3]), stack: &ItemStack) {
@@ -282,27 +347,23 @@ impl Game {
         None
     }
 
+    /// The tnt list: equip_sulfur_cube, then spawn_tnt (which fails while tnt doesn't explode).
     fn dispense_tnt_block(&mut self, level: usize, area: &Aabb, request: EntityDispense) {
-        if !self.shared.world.rules.boolean(calcite_data::game_rule_ids::TNT_EXPLODES) {
-            self.tnt_dispenser_failed = true;
-            self.shared.world.levels[level].finish_dispense(request.source, request.stack, false);
-        } else if let Some(kept) = self.feed_from_dispenser(level, area, &request.stack) {
-            self.shared.world.levels[level].finish_dispense(request.source, kept, !self.tnt_dispenser_failed);
-        } else {
-            self.tnt_dispenser_failed = false;
-            self.shared.world.levels[level].dispense_unreached(request);
+        let tnt_explodes = self.shared.world.rules.boolean(calcite_data::game_rule_ids::TNT_EXPLODES);
+        match self.feed_from_dispenser(level, area, &request.stack) {
+            Some(kept) => self.shared.world.levels[level].finish_dispense(request.source, kept, true),
+            None => self.shared.world.levels[level].finish_tnt(request.source, request.stack, tnt_explodes),
         }
         self.send_level_events(level);
     }
 
-    fn ignite_from_dispenser(&mut self, level: usize, area: &Aabb, stack: &ItemStack) -> Option<ItemStack> {
+    /// IgniteDispenseBehavior.tryIgniteExplosiveEntities: the first sulfur cube that can explode primes.
+    fn ignite_sulfur_cube(&mut self, level: usize, area: &Aabb) -> bool {
         let tnt_explodes = self.shared.world.rules.boolean(calcite_data::game_rule_ids::TNT_EXPLODES);
-        let id = self.sulfur_cubes_in(level, area).into_iter().find(|id| self.entities[level].get(*id).is_some_and(mob::sulfur_can_explode))?;
-        self.affect_mob(level, id, |entity, _, effects| mob::prime_sulfur(entity, false, tnt_explodes, effects));
-        let mut kept = stack.clone();
-        let tool = kept.clone();
-        kept.hurt_and_break_unowned(WEAR, &mut tool_checks(&self.shared.world.levels[level], &tool));
-        Some(kept)
+        let Some(id) = self.sulfur_cubes_in(level, area).into_iter().find(|id| self.entities[level].get(*id).is_some_and(mob::sulfur_can_explode)) else {
+            return false;
+        };
+        self.affect_mob(level, id, |entity, _, effects| mob::prime_sulfur(entity, false, tnt_explodes, effects)) == Some(true)
     }
 
     fn dispense_mob_bucket(&mut self, level: usize, source: Source, stack: &ItemStack) -> bool {
