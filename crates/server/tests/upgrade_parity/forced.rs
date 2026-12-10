@@ -24,6 +24,11 @@ impl Area {
         self.within(x, z, FULL_MARGIN) && (self.ticking_kept || !self.is_ticking(x, z))
     }
 
+    /// The outermost full ring: it borders old chunks still short of full.
+    pub fn is_full_edge(&self, x: i32, z: i32) -> bool {
+        self.within(x, z, FULL_MARGIN) && !self.within(x, z, FULL_MARGIN - 1)
+    }
+
     pub fn is_ticking(&self, x: i32, z: i32) -> bool {
         self.within(x, z, TICKING_MARGIN)
     }

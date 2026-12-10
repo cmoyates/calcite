@@ -32,6 +32,7 @@ const REGENERATED: [&str; 2] = ["1.16.5", "1.12.2"];
 const FORCE_UPGRADE: &str = "--forceUpgrade";
 const FLATTENED: [&str; 1] = ["1.12.2"];
 const TICKING_RACE: [&str; 2] = ["1.16.5", "1.12.2"];
+const EDGE_BIOME_RACE: [&str; 1] = ["1.21.4"];
 const PROPERTIES: &str = "online-mode=false\nserver-ip=127.0.0.1\nserver-port=0\nsync-chunk-writes=false\n";
 
 fn copy_world(from: &Path, to: &Path) {
@@ -108,6 +109,9 @@ fn run(case: &Case) {
         }
         if REGENERATED.contains(&version) {
             feature_order::mask(dir);
+        }
+        if EDGE_BIOME_RACE.contains(&version) && case.forced == Forced::Spawn {
+            feature_order::mask_edge_biomes(dir, &areas);
         }
         if case.forced == Forced::Sites {
             feature_order::mask_light_races(dir);
