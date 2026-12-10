@@ -266,11 +266,23 @@ pub static GAME_RULE_RENAMES: &[GameRuleRename] = &[
     }
 
     fn trial_spawner_configs(&mut self) {
+        // Since 26.4 vanilla writes each config as Java Map.of/List.of literals instead of an SNBT string:
+        // register(configsToKey, "minecraft:<name>", <normal>, <ominous>). Turn the literals back into SNBT.
         let tokens = self.tokens("fixes/TrialSpawnerConfigInRegistryFix");
-        let entries: Vec<[String; 3]> = (0..tokens.len().saturating_sub(7))
-            .filter(|&i| tokens[i].ident().is_some_and(|name| name.ends_with("withDefaultNamespace")) && tokens[i + 1].is('(') && tokens[i + 3].is(')') && tokens[i + 4].is(',') && tokens[i + 6].is(','))
-            .filter_map(|i| Some([tokens[i + 2].string()?.to_owned(), tokens[i + 5].string()?.to_owned(), tokens[i + 7].string()?.to_owned()]))
-            .collect();
+        let mut entries: Vec<[String; 3]> = Vec::new();
+        for i in 0..tokens.len().saturating_sub(5) {
+            if !(tokens[i].ident() == Some("register") && tokens[i + 1].is('(') && tokens[i + 2].ident().is_some() && tokens[i + 3].is(',')) {
+                continue;
+            }
+            let Some(name) = tokens[i + 4].string() else { continue };
+            assert!(tokens[i + 5].is(','), "TrialSpawnerConfigInRegistryFix: register({name}) has an unexpected shape");
+            let mut literal = JavaLiteral { tokens: &tokens, position: i + 6 };
+            let normal = literal.snbt();
+            literal.expect(',');
+            let ominous = literal.snbt();
+            literal.expect(')');
+            entries.push([name.trim_start_matches("minecraft:").to_owned(), normal, ominous]);
+        }
         assert!(!entries.is_empty(), "TrialSpawnerConfigInRegistryFix: no configs");
         self.out.push_str("pub static TRIAL_SPAWNER_CONFIGS: &[(&str, &str, &str)] = &[
 ");
@@ -420,7 +432,7 @@ fn uuid(text: &str) -> u128 {
 }
 
 fn is_put(token: &Token) -> bool {
-    token.ident().is_some_and(|name| name == "put" || name.ends_with(".put"))
+    token.ident().is_some_and(|name| name == "put" || name.ends_with(".put") || name.ends_with("Map.entry"))
 }
 
 fn literal(token: &Token, kind: Kind) -> Option<String> {
@@ -491,5 +503,82 @@ impl Source<'_> {
         self.out.push_str("];
 
 ");
+    }
+}
+
+/// Reads a Java value built from Map.of, List.of, string, int and float literals and constants declared in the same
+/// class, and writes it as SNBT: a Java Float becomes an SNBT float, an Integer an SNBT int.
+struct JavaLiteral<'a> {
+    tokens: &'a [Token],
+    position: usize,
+}
+
+impl JavaLiteral<'_> {
+    fn next(&mut self) -> &Token {
+        let token = &self.tokens[self.position];
+        self.position += 1;
+        token
+    }
+
+    fn expect(&mut self, punct: char) {
+        let position = self.position;
+        assert!(self.next().is(punct), "Java literal: expected {punct:?} at token {position}");
+    }
+
+    fn arguments(&mut self) -> Vec<String> {
+        self.expect('(');
+        let mut values = Vec::new();
+        if self.tokens[self.position].is(')') {
+            self.position += 1;
+            return values;
+        }
+        loop {
+            values.push(self.snbt());
+            match self.next() {
+                Token::Punct(',') => {}
+                Token::Punct(')') => return values,
+                other => panic!("Java literal: unexpected {other:?} in argument list"),
+            }
+        }
+    }
+
+    fn snbt(&mut self) -> String {
+        match self.next().clone() {
+            Token::Str(text) => format!("{text:?}"),
+            Token::Int(value) => value.to_string(),
+            Token::Ident(name) if name == "Map.of" => {
+                let values = self.arguments();
+                assert!(values.len() % 2 == 0, "Java literal: Map.of needs key and value pairs");
+                let entries: Vec<String> = values.chunks(2).map(|pair| format!("{}: {}", pair[0], pair[1])).collect();
+                format!("{{{}}}", entries.join(", "))
+            }
+            Token::Ident(name) if name == "List.of" => format!("[{}]", self.arguments().join(", ")),
+            Token::Ident(name) if name.ends_with(['F', 'f']) && name[..name.len() - 1].parse::<f32>().is_ok() => {
+                format!("{}f", &name[..name.len() - 1])
+            }
+            Token::Punct('(') => {
+                let suffix = match self.next().ident() {
+                    Some("byte") => "b",
+                    Some("short") => "s",
+                    Some("int") => "",
+                    Some("long") => "L",
+                    Some("float") => "f",
+                    Some("double") => "d",
+                    other => panic!("Java literal: unsupported cast to {other:?}"),
+                };
+                self.expect(')');
+                let value = self.next().int().expect("Java literal: a cast applies to an integer literal");
+                format!("{value}{suffix}")
+            }
+            Token::Ident(constant) => JavaLiteral { tokens: self.tokens, position: self.position_of_declaration(&constant) }.snbt(),
+            other => panic!("Java literal: unexpected {other:?} in {:?}", &self.tokens[self.position.saturating_sub(8)..(self.position + 8).min(self.tokens.len())]),
+        }
+    }
+
+    fn position_of_declaration(&self, constant: &str) -> usize {
+        (0..self.tokens.len().saturating_sub(1))
+            .find(|&i| self.tokens[i].ident() == Some(constant) && self.tokens[i + 1].is('='))
+            .unwrap_or_else(|| panic!("Java literal: constant {constant} not declared"))
+            + 2
     }
 }
