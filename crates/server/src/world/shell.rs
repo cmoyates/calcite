@@ -52,7 +52,7 @@ pub fn vector(words: &[&str], first: usize) -> [f64; 3] {
 
 fn empty_chunk(x: i32, z: i32, dimension: &DimensionType, biome: &str) -> calcite_world::Chunk {
     let mut root = Compound::new();
-    root.insert("Status".into(), Tag::String("minecraft:full".into()));
+    root.insert("status".into(), Tag::String("minecraft:full".into()));
     let mut sections = Vec::new();
     for y in dimension.min_section()..dimension.min_section() + dimension.section_count() as i32 {
         let mut biomes = Compound::new();

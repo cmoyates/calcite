@@ -16,7 +16,7 @@ fn chunk(random: &mut LegacyRandom, longs: i32) -> Compound {
     let mut chunk = Compound::new();
     chunk.insert("DataVersion".to_owned(), Tag::Int(random.next_int()));
     chunk.insert(
-        "Status".to_owned(),
+        "status".to_owned(),
         Tag::String("minecraft:full".to_owned()),
     );
     let data = (0..longs).map(|_| random.next_long()).collect();

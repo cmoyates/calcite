@@ -88,7 +88,7 @@ fn load(nbt: Result<Option<Compound>, String>, source: &Source, x: i32, z: i32) 
             return Outcome::Absent;
         }
     };
-    let Some(status) = nbt.string("Status").filter(|status| !status.is_empty()) else {
+    let Some(status) = nbt.string("status").filter(|status| !status.is_empty()) else {
         log::error(&format!("Chunk file at [{x}, {z}] is missing level data, skipping"));
         return Outcome::Absent;
     };

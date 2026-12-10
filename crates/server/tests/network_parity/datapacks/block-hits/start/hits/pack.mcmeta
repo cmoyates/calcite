@@ -1,7 +1,7 @@
 {
   "pack": {
     "description": "An enchantment whose hit_block effects run when a player starts digging",
-    "min_format": 121,
-    "max_format": 121
+    "min_format": 129,
+    "max_format": 129
   }
 }

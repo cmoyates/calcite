@@ -134,7 +134,7 @@ impl Scenario {
         let mut random = AnyRandom::Legacy(std::mem::replace(&mut self.shell.level.random, LegacyRandom::new(0)));
         let level = &self.shell.level;
         let loaded = level.loaded_chunk(chunk.0, chunk.1).expect("the shell's chunks are loaded");
-        let biome = calcite_worldgen::Biome::try_from(loaded.noise_biome([chunk.0 << 2, 0, chunk.1 << 2])).expect("the shell's biome is vanilla's");
+        let biome = calcite_worldgen::Biome::try_from(loaded.biome([chunk.0 << 4, 0, chunk.1 << 4])).expect("the shell's biome is vanilla's");
         let biomes = uniform_biomes(level, chunk, biome, seed);
         let spawn = OriginalSpawn {
             level,

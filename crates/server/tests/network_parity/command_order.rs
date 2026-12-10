@@ -66,6 +66,8 @@ pub fn sorted_commands(mut reader: Reader) -> String {
     format!("commands root {} {}", id(root), shown.join(" | "))
 }
 
+const LITERAL_SUGGESTIONS: i32 = 4;
+
 fn read_node(reader: &mut Reader) -> Node {
     let flags = reader.u8().expect("node flags");
     let count = reader.varint().expect("child count");
@@ -81,7 +83,15 @@ fn read_node(reader: &mut Reader) -> Node {
     };
     let mut parser = if kind == ARGUMENT { read_parser(reader) } else { String::new() };
     if flags & SUGGESTIONS != 0 {
-        parser.push_str(&format!(" suggests {}", reader.identifier().expect("suggestions")));
+        // 26.4 SerializableSuggestionTypes: a command_suggestion_type id; literal (4) carries its strings.
+        let kind = reader.varint().expect("suggestion type");
+        parser.push_str(&format!(" suggests {kind}"));
+        if kind == LITERAL_SUGGESTIONS {
+            let count = reader.varint().expect("literal count");
+            for _ in 0..count {
+                parser.push_str(&format!(" {}", reader.utf(MAX_NAME).expect("literal")));
+            }
+        }
     }
     Node {
         flags,

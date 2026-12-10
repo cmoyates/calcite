@@ -36,10 +36,9 @@ fn transform(value: &Json) -> TransformData {
         _ => TransformParticle::None,
     };
     let faces = get(value, "disallowed_faces").map_or(&[][..], list).iter().filter_map(|face| DIRECTIONS.iter().find(|(known, _)| Some(*known) == text(face)).map(|(_, direction)| *direction));
-    let sound = field("sound").unwrap_or("minecraft:intentionally_empty");
     TransformData {
         block_state_provider: name(&get(value, "block_state_provider").expect("a transform has a block state provider").to_string()),
-        sound: id("minecraft:sound_event", sound).unwrap_or(0),
+        sound: field("sound").and_then(|sound| id("minecraft:sound_event", sound)),
         particle,
         disallowed_faces: leak(faces.collect()),
         loot: field("loot").map(name),

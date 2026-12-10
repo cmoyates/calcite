@@ -1,13 +1,13 @@
 {
   "overlays": {
     "entries": [
-      {"min_format": 121, "max_format": 121, "directory": "fine"},
+      {"min_format": 129, "max_format": 129, "directory": "fine"},
       {"formats": [10, 20], "directory": "legacy"}
     ]
   },
   "pack": {
     "description": "Overlays that need old formats",
-    "min_format": 121,
-    "max_format": 121
+    "min_format": 129,
+    "max_format": 129
   }
 }

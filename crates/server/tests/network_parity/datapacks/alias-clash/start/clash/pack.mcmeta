@@ -1,7 +1,7 @@
 {
   "pack": {
     "description": "A jigsaw structure whose pool aliases bind one alias twice",
-    "min_format": 121,
-    "max_format": 121
+    "min_format": 129,
+    "max_format": 129
   }
 }

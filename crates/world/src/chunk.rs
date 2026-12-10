@@ -244,7 +244,7 @@ pub fn parse(
     dimension: &DimensionType,
     recoverable: &mut Recoverable,
 ) -> Loaded {
-    let status = nbt.string("Status").map(qualified);
+    let status = nbt.string("status").map(qualified);
     if status.as_deref() != Some(FULL) {
         return Loaded::NotFull;
     }
@@ -354,7 +354,7 @@ fn parse_full(
         upgrade_data: nbt.compound("UpgradeData").map(|tag| UpgradeData::read(tag, dimension.section_count())),
         worldgen_heightmaps: WORLDGEN_HEIGHTMAP_KEYS.map(|key| {
             stored_heightmaps
-                .filter(|_| nbt.string("Status").map(qualified).as_deref() == Some(FULL))
+                .filter(|_| nbt.string("status").map(qualified).as_deref() == Some(FULL))
                 .and_then(|heightmaps| heightmaps.long_array(key))
                 .filter(|longs| longs.len() == expected_longs)
                 .map(|longs| longs.iter().map(|&long| long as u64).collect())

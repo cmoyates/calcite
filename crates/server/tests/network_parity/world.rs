@@ -283,7 +283,7 @@ fn check_chunks(world: &Path, regions: &str, xs: RangeInclusive<i32>, zs: RangeI
                 .unwrap_or_else(|error| panic!("chunk {x},{z} can't be read: {error}"))
                 .unwrap_or_else(|| panic!("vanilla did not save chunk {x},{z}"));
             assert_eq!(
-                chunk.string("Status"),
+                chunk.string("status"),
                 Some("minecraft:full"),
                 "chunk {x},{z} is not fully generated; raise GENERATION_TIME"
             );

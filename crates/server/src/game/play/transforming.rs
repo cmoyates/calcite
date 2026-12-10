@@ -148,7 +148,7 @@ impl PlayListener {
             let level = &mut shared.world.levels[self.level];
             level.set_block(pos, updated, UPDATE_ALL_IMMEDIATE);
             level.drain_events(&mut effects);
-            effects.push(level.sound_effect(data.sound, pos, 1.0, 1.0));
+            effects.extend(data.sound.map(|sound| level.sound_effect(sound, pos, 1.0, 1.0)));
             let particle = particle_event(data.particle);
             effects.extend(particle.map(|kind| wax_event(kind, pos)));
             let source = Some(self.vibration_source());

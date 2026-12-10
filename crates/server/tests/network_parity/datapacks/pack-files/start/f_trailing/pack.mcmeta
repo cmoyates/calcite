@@ -1,8 +1,8 @@
 {
   "pack": {
     "description": "Trailing data after the object",
-    "min_format": 121,
-    "max_format": 121
+    "min_format": 129,
+    "max_format": 129
   }
 }
 trailing junk

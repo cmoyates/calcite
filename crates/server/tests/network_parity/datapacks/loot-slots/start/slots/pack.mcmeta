@@ -1,7 +1,7 @@
 {
   "pack": {
     "description": "Loot that reads inventories through slot sources",
-    "min_format": 121,
-    "max_format": 121
+    "min_format": 129,
+    "max_format": 129
   }
 }

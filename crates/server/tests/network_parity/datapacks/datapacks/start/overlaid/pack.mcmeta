@@ -1,14 +1,14 @@
 {
   "overlays": {
     "entries": [
-      {"min_format": 121, "max_format": 121, "directory": "current"},
+      {"min_format": 129, "max_format": 129, "directory": "current"},
       {"min_format": 200, "max_format": 300, "directory": "future"},
       {"directory": "broken"}
     ]
   },
   "pack": {
     "description": "Has overlays",
-    "min_format": 121,
-    "max_format": 121
+    "min_format": 129,
+    "max_format": 129
   }
 }

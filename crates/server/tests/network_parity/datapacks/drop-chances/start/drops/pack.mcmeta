@@ -1,7 +1,7 @@
 {
   "pack": {
     "description": "Enchantments that change equipment drop chances from other slots and from the victim side",
-    "min_format": 121,
-    "max_format": 121
+    "min_format": 129,
+    "max_format": 129
   }
 }

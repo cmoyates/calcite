@@ -23,7 +23,7 @@ pub fn serialize(chunk: &Chunk, dimension: &DimensionType, parts: SavedParts, ga
     tag.insert("zPos".to_owned(), Tag::Int(chunk.z));
     tag.insert("LastUpdate".to_owned(), Tag::Long(game_time));
     tag.insert("InhabitedTime".to_owned(), Tag::Long(chunk.kept.inhabited_time));
-    tag.insert("Status".to_owned(), Tag::String(FULL.to_owned()));
+    tag.insert("status".to_owned(), Tag::String(FULL.to_owned()));
     if let Some(blending) = &chunk.kept.blending_data {
         tag.insert("blending_data".to_owned(), blending.clone());
     }

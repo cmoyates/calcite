@@ -23,7 +23,7 @@ pub fn serialize_proto(proto: &Proto, structures: Compound, dimension: &Dimensio
         worldgen_heightmaps: Default::default(),
     };
     let mut tag = serialize(&proto.chunk, dimension, parts, game_time);
-    tag.insert("Status".to_owned(), Tag::String(proto.status.name().to_owned()));
+    tag.insert("status".to_owned(), Tag::String(proto.status.name().to_owned()));
     let mut heightmaps = Compound::new();
     for (kind, longs) in proto.present_heightmaps() {
         heightmaps.insert(kind.key().to_owned(), Tag::LongArray(longs.iter().map(|&long| long as i64).collect()));

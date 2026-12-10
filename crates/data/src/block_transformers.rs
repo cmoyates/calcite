@@ -18,7 +18,8 @@ pub enum DropStrategy {
 
 pub struct TransformData {
     pub block_state_provider: &'static str,
-    pub sound: u32,
+    /// Optional since 26.4, which dropped minecraft:intentionally_empty.
+    pub sound: Option<u32>,
     pub particle: TransformParticle,
     pub disallowed_faces: &'static [Direction],
     pub loot: Option<&'static str>,

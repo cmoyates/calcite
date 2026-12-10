@@ -1,7 +1,7 @@
 {
   "pack": {
     "description": "Springs whose fluid state leaves properties out or gives broken ones, and a raised end platform",
-    "min_format": 121,
-    "max_format": 121
+    "min_format": 129,
+    "max_format": 129
   }
 }
