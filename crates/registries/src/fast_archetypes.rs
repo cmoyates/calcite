@@ -69,5 +69,5 @@ fn sound(value: &Value) -> Option<u32> {
 }
 
 fn sounds(value: &Value) -> ArchetypeSounds {
-    ArchetypeSounds { hit: sound(value.at(0)), push: sound(value.at(1)), push_threshold: value.at(2).float(), push_cooldown: value.at(3).float() }
+    ArchetypeSounds { hit: value.field(0).and_then(sound), push: value.field(1).and_then(sound), push_threshold: value.at(2).float(), push_cooldown: value.at(3).float() }
 }

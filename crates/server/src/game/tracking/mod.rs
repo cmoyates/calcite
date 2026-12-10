@@ -102,6 +102,8 @@ struct Tracked {
     interval: i32,
     track_delta: bool,
     last_section: [i32; 3],
+    /// TrackedEntity.sectionPosChanged: set by the chunk map tick, cleared when changes are sent.
+    section_changed: bool,
     seen_by: Vec<ConnectionId>,
     synced: Synced,
     boss_bar: Option<u128>,
@@ -122,6 +124,7 @@ impl Game {
             interval: self.shared.settings.play.player_update_interval as i32,
             track_delta: false,
             last_section: section_of(live.position),
+            section_changed: false,
             seen_by: Vec::new(),
             synced: Synced::new(&live, player.tracked_data()),
             boss_bar: None,
@@ -239,6 +242,7 @@ impl Game {
             interval: definition.update_interval,
             track_delta: definition.track_deltas,
             last_section: section_of(live.position),
+            section_changed: false,
             seen_by: seen.into_iter().collect(),
             synced: Synced::new(&live, entity.data.pairing(id)),
             boss_bar: super::entities::mob::boss_bar(entity),
@@ -287,12 +291,11 @@ impl Game {
                 continue;
             };
             let (owner, last_section) = (tracked.owner, tracked.last_section);
-            let Some((position, needs_sync)) = self.placement_of(level, entity, owner) else {
+            let Some((position, _)) = self.placement_of(level, entity, owner) else {
                 continue;
             };
             let section = section_of(position);
-            let changed = section != last_section;
-            if changed {
+            if section != last_section {
                 for &viewer in &players {
                     self.update_player(level, entity, viewer);
                 }
@@ -301,15 +304,32 @@ impl Game {
                 }
                 if let Some(tracked) = self.sights[level].entities.get_mut(&entity) {
                     tracked.last_section = section;
+                    tracked.section_changed = true;
                 }
-            }
-            let ticking = changed || needs_sync || self.entity_ticking(level, chunk_of(position));
-            if ticking {
-                self.send_changes(level, entity);
             }
         }
         for viewer in moved {
             self.update_viewer(level, viewer);
+        }
+    }
+
+    /// 26.4 ChunkMap.sendEntityChanges, at the end of the level tick: each tracked entity that moved section, needs
+    /// a sync or stands in an entity-ticking chunk sends its changes.
+    pub(super) fn send_entity_changes(&mut self, level: usize) {
+        for entity in self.tracked_ids(level) {
+            let Some(tracked) = self.sights[level].entities.get(&entity) else {
+                continue;
+            };
+            let (owner, section, changed) = (tracked.owner, tracked.last_section, tracked.section_changed);
+            let Some((_, needs_sync)) = self.placement_of(level, entity, owner) else {
+                continue;
+            };
+            if changed || needs_sync || self.entity_ticking(level, (section[0], section[2])) {
+                self.send_changes(level, entity);
+                if let Some(tracked) = self.sights[level].entities.get_mut(&entity) {
+                    tracked.section_changed = false;
+                }
+            }
         }
     }
 
