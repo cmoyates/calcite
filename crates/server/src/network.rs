@@ -36,6 +36,8 @@ pub struct NetworkState {
     pub prevent_proxy_connections: bool,
     pub services: Arc<Services>,
     pub log_ips: bool,
+    /// server.properties network-compression-threshold; below 0 is off.
+    pub compression_threshold: i32,
     pub read_timeout: Duration,
     pub rate_limit: i32,
     pub sync: Arc<RegistrySync>,

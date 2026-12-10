@@ -30,7 +30,6 @@ impl Thrown {
 
 pub enum Instantiation {
     Failed(Tag),
-    Thrown(Thrown),
 }
 
 pub struct Instantiated {

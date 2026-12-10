@@ -14,6 +14,17 @@ const MAX_QUERY_ANSWER: usize = 1048576;
 const MAX_SERVER_ID: usize = 20;
 /// ByteBufCodecs.X509_XDH_PUBLIC_KEY: byteArray(256 + 128).
 const MAX_PUBLIC_KEY: usize = 384;
+/// X509 SubjectPublicKeyInfo headers for the curves KeyFactory("XDH") accepts, with the raw key lengths.
+const XDH_KEY_HEADERS: [(&[u8], usize); 2] = [
+    (&[0x30, 0x2a, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x6e, 0x03, 0x21, 0x00], 32),
+    (&[0x30, 0x42, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x6f, 0x03, 0x39, 0x00], 56),
+];
+
+/// ByteBufCodecs.x590PublicKeyCodec("XDH"): the bytes must decode as an X25519 or X448 X509 key.
+fn is_x509_xdh_key(encoded: &[u8]) -> bool {
+    XDH_KEY_HEADERS.iter().any(|(header, length)| encoded.len() == header.len() + length && encoded.starts_with(header))
+}
+
 /// ConnectionOptionsPacket flags.
 pub const OPTION_ENCRYPTION: u8 = 1;
 pub const OPTION_COMPRESSION: u8 = 2;
@@ -44,6 +55,9 @@ impl Serverbound {
             }),
             serverbound::KEY => {
                 let public_key = reader.byte_array(MAX_PUBLIC_KEY)?.to_vec();
+                if !is_x509_xdh_key(&public_key) {
+                    return Err(DecodeError::BadPublicKey);
+                }
                 let signature = reader.bytes(INTEGRITY_DIGEST_BYTES)?.to_vec();
                 Ok(Serverbound::Key { public_key, signature })
             }

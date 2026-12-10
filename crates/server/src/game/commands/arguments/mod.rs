@@ -15,7 +15,7 @@ pub(in crate::game) use item_stack::CommandItems;
 use calcite_brigadier::arguments::{StringKind, parse_double, parse_float, parse_integer, parse_long, parse_string};
 use calcite_brigadier::{BuiltIn, StringReader, SyntaxError};
 use calcite_data::{CommandNodeData, identifier, recipes};
-use calcite_java::round_float;
+use calcite_java::round_double;
 use calcite_nbt::{Compound, Tag};
 use calcite_world::HeightmapKind;
 
@@ -420,18 +420,23 @@ pub fn resource_entries(registry: &str) -> Option<&'static [&'static str]> {
     registry_entries(registry).or_else(|| calcite_data::registry(registry).map(|found| found.entries))
 }
 
+/// TimeArgument.parse (26.4): a double, rounded to long ticks, checked against int bounds.
 fn parse_time(reader: &mut StringReader, min: i32) -> Result<i32, CommandError> {
-    let value = reader.read_float::<Message>()?;
+    let value = reader.read_double::<Message>()?;
     let unit = reader.read_unquoted_string();
     let Some(&(_, factor)) = TIME_UNITS.iter().find(|(name, _)| *name == unit) else {
         return Err(failure_at("argument.time.invalid_unit", Vec::new(), reader));
     };
-    let ticks = round_float(value * factor as f32);
-    if ticks < min {
-        let arguments = vec![Tag::Int(min), Tag::Int(ticks)];
+    let ticks = round_double(value * f64::from(factor));
+    if ticks < i64::from(min) {
+        let arguments = vec![Tag::Int(min), Tag::Long(ticks)];
         return Err(failure_at("argument.time.tick_count_too_low", arguments, reader));
     }
-    Ok(ticks)
+    if ticks > i64::from(i32::MAX) {
+        let arguments = vec![Tag::Int(i32::MAX), Tag::Long(ticks)];
+        return Err(failure_at("argument.time.tick_count_too_high", arguments, reader));
+    }
+    Ok(ticks as i32)
 }
 
 fn parse_resource(reader: &mut StringReader, registry: &str, entries: &[&str]) -> Result<String, CommandError> {

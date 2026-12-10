@@ -27,7 +27,10 @@ const SCORES_HEADER_MIDDLE: &str = " has ";
 const SCORES_HEADER_END: &str = " score(s):";
 const STACK_FRAME: &str = "	at ";
 const STACK_ELLIPSIS: &str = "	... ";
-const CONNECTION_RESET: &str = "Internal Exception: io.netty.channel.unix.Errors$NativeIoException: recvAddress(..) failed with error(-104): Connection reset by peer";
+const CONNECTION_RESETS: [&str; 2] = [
+    "Internal Exception: io.netty.channel.unix.Errors$NativeIoException: recvAddress(..) failed with error(-104): Connection reset by peer",
+    "Internal Exception: io.netty.channel.unix.Errors$NativeIoException: readAddress(..) failed with error(-54): Connection reset by peer",
+];
 const CLOSED: &str = "Disconnected";
 const LOST_CONNECTION: &str = " lost connection: ";
 const NETWORK_PREFIX: &str = "[Netty ";
@@ -203,7 +206,7 @@ fn starts_record(line: &str) -> bool {
 }
 
 fn normalize(record: &str) -> String {
-    let out = record.replace(CONNECTION_RESET, CLOSED);
+    let out = CONNECTION_RESETS.iter().fold(record.to_owned(), |out, reset| out.replace(reset, CLOSED));
     let mut masked = String::with_capacity(out.len());
     let mut rest = out.as_str();
     while let Some(start) = rest.find(LOOPBACK) {

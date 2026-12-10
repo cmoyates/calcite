@@ -3,7 +3,8 @@ use calcite_data::packets::handshake::serverbound::INTENTION;
 use crate::reader::{DecodeError, Reader};
 use crate::writer::{EncodeError, write_utf, write_varint};
 
-const MAX_HOST_LENGTH: usize = 255;
+/// ClientIntentionPacket.MAX_HOST_LENGTH (26.4: 1024).
+const MAX_HOST_LENGTH: usize = 1024;
 const MAX_WRITTEN_STRING: usize = 32767;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

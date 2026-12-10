@@ -78,7 +78,11 @@ impl Macro {
                     compilation,
                 } => {
                     let arguments: Vec<&str> = indices.iter().map(|&index| values[index].as_str()).collect();
-                    let command = template.substitute(&arguments).map_err(Instantiation::Thrown)?;
+                    // 26.4 substituteAndParse: a non-syntax exception becomes a validation failure.
+                    let command = template.substitute(&arguments).map_err(|thrown| {
+                        let arguments = vec![Tag::String(id.to_owned()), Tag::String(thrown.message)];
+                        Instantiation::Failed(Text::translatable("commands.function.error.validation", arguments).into_tag())
+                    })?;
                     let line = parse_line(&command, compilation).map_err(|error| {
                         let arguments = vec![
                             Tag::String(id.to_owned()),

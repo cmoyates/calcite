@@ -324,6 +324,7 @@ java.lang.IllegalArgumentException: {error}"));
         prevent_proxy_connections: properties.prevent_proxy_connections,
         services: Arc::clone(&services),
         log_ips: properties.log_ips,
+        compression_threshold: properties.network_compression_threshold,
         read_timeout: Duration::from_secs(config.network.read_timeout_seconds),
         rate_limit: properties.rate_limit,
         sync,

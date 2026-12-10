@@ -107,6 +107,11 @@ impl FunctionLibrary {
         Some(Rc::clone(function))
     }
 
+    /// ServerFunctionLibrary.getTag (26.4): None for a tag no pack declares.
+    pub fn known_tag(&self, id: &str) -> Option<&[Rc<CommandFunction>]> {
+        self.tags.get(id).map(Vec::as_slice)
+    }
+
     pub fn tag(&self, id: &str) -> &[Rc<CommandFunction>] {
         self.tags.get(id).map_or(&[], Vec::as_slice)
     }

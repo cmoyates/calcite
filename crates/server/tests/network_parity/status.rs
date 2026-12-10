@@ -16,7 +16,7 @@ fn scenarios() -> Vec<(&'static str, Vec<u8>)> {
     let ping = |time: i64| Serverbound::PingRequest(time).encode();
     let long_host = Intention {
         protocol_version: PROTOCOL_VERSION,
-        host: "a".repeat(256),
+        host: "a".repeat(1025),
         port: 25565,
         intent: Intent::Status,
     }

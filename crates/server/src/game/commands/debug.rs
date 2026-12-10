@@ -9,7 +9,7 @@ use calcite_nbt::Tag;
 use super::super::Game;
 use super::super::text::Text;
 use super::super::functions::Instantiation;
-use super::execution::{Action, Callback, ChainModifiers, Control, Escape, Failure, Tracer};
+use super::execution::{Action, Callback, ChainModifiers, Control, Failure, Tracer};
 use super::message::{CommandError, failure};
 use super::source::{CommandSource, FUNCTION_LEVEL, Origin, Source};
 use super::{Chain, Ctx, CustomExecutor, Executor};
@@ -91,7 +91,6 @@ fn trace_functions(game: &mut Game, control: &mut Control, sender: &Source, chai
                         });
                     }
                     Err(Instantiation::Failed(reason)) => game.send_failure(sender, reason),
-                    Err(Instantiation::Thrown(thrown)) => return Err(Escape::from(&thrown).into()),
                 }
             }
         }

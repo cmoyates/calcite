@@ -52,6 +52,8 @@ impl Connection<'_> {
                 self.start_configuration()
             }
             Serverbound::LoginAcknowledged => {
+                // 26.4 handleLoginAcknowledgement applies the requested compression before checking the state.
+                self.apply_requested_compression();
                 self.fail(&illegal_state("Unexpected login acknowledgement packet"))
             }
         }
@@ -156,6 +158,13 @@ impl Connection<'_> {
     }
 
     /// applyConnectionOptions(compression) on login acknowledgement.
+    fn apply_requested_compression(&mut self) {
+        if self.state.compression_threshold >= 0 && self.compression.is_none() {
+            self.pending_compression = Some(self.state.compression_threshold);
+        }
+        self.apply_pending_compression();
+    }
+
     fn apply_pending_compression(&mut self) {
         if let Some(threshold) = self.pending_compression.take() {
             self.compression = Some(Compression {

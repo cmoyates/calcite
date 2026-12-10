@@ -1,17 +1,20 @@
 use std::fmt;
 
 use serde::Deserialize;
-use serde::de::{Deserializer, Error, MapAccess, SeqAccess, Visitor};
+use serde::de::{DeserializeSeed, Deserializer, Error, MapAccess, SeqAccess, Visitor};
 use calcite_java::double_to_string;
 
 const DETAILS: &str = "details";
-const DUPLICATE: &str = "duplicate key: ";
+/// Marks the start of Gson 2.15's message, so it can be cut back out of serde_json's error.
+const DUPLICATE: &str = "\u{0}";
 const DUPLICATE_END: &str = "\u{0}";
+const ROOT_PATH: &str = "$";
 
+/// Gson 2.15 JsonReader: "Duplicate key 'zone'; at path $.details.zone".
 pub fn duplicate_key(error: &serde_json::Error) -> Option<String> {
     let text = error.to_string();
-    let (key, _) = text.strip_prefix(DUPLICATE)?.split_once(DUPLICATE_END)?;
-    Some(format!("{DUPLICATE}{key}"))
+    let (message, _) = text.strip_prefix(DUPLICATE)?.split_once(DUPLICATE_END)?;
+    Some(message.to_owned())
 }
 
 pub enum Ordered {
@@ -49,7 +52,22 @@ impl Ordered {
     }
 }
 
-struct OrderedVisitor;
+/// Reads one value knowing its Gson path, for the duplicate key message.
+struct OrderedSeed {
+    path: String,
+}
+
+impl<'de> DeserializeSeed<'de> for OrderedSeed {
+    type Value = Ordered;
+
+    fn deserialize<D: Deserializer<'de>>(self, deserializer: D) -> Result<Ordered, D::Error> {
+        deserializer.deserialize_any(OrderedVisitor { path: self.path })
+    }
+}
+
+struct OrderedVisitor {
+    path: String,
+}
 
 impl<'de> Visitor<'de> for OrderedVisitor {
     type Value = Ordered;
@@ -84,7 +102,7 @@ impl<'de> Visitor<'de> for OrderedVisitor {
 
     fn visit_seq<A: SeqAccess<'de>>(self, mut sequence: A) -> Result<Ordered, A::Error> {
         let mut values = Vec::new();
-        while let Some(value) = sequence.next_element()? {
+        while let Some(value) = sequence.next_element_seed(OrderedSeed { path: format!("{}[{}]", self.path, values.len()) })? {
             values.push(value);
         }
         Ok(Ordered::List(values))
@@ -92,10 +110,12 @@ impl<'de> Visitor<'de> for OrderedVisitor {
 
     fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Ordered, A::Error> {
         let mut entries: Vec<(String, Ordered)> = Vec::new();
-        while let Some((key, value)) = map.next_entry::<String, Ordered>()? {
+        while let Some(key) = map.next_key::<String>()? {
+            let path = format!("{}.{key}", self.path);
             if entries.iter().any(|(name, _)| *name == key) {
-                return Err(A::Error::custom(format!("{DUPLICATE}{key}{DUPLICATE_END}")));
+                return Err(A::Error::custom(format!("{DUPLICATE}Duplicate key '{key}'; at path {path}{DUPLICATE_END}")));
             }
+            let value = map.next_value_seed(OrderedSeed { path })?;
             entries.push((key, value));
         }
         Ok(Ordered::Map(entries))
@@ -104,6 +124,6 @@ impl<'de> Visitor<'de> for OrderedVisitor {
 
 impl<'de> Deserialize<'de> for Ordered {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Ordered, D::Error> {
-        deserializer.deserialize_any(OrderedVisitor)
+        OrderedSeed { path: ROOT_PATH.to_owned() }.deserialize(deserializer)
     }
 }
