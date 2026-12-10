@@ -172,7 +172,7 @@ pub fn system_message(input: &JsonElement) -> DataResult<'_, SystemMessage> {
 pub fn choice<'a>(input: &'a JsonElement, names: &'a [&'a str]) -> DataResult<'a, usize> {
     string(input).flat_map(move |name| match names.iter().position(|known| *known == name) {
         Some(index) => DataResult::Success(index),
-        None => DataResult::error(move || format!("Unknown element name:{name}")),
+        None => DataResult::error(move || format!("Unknown element name: {name}")),
     })
 }
 

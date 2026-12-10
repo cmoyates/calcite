@@ -165,7 +165,7 @@ public class FeatureParity {
         }
 
         ShellLevel() {
-            super(null, null, null, null, null, null, false, 0L, null, false);
+            super(null, null, null, null, null, null, null, false);
         }
 
         @Override
@@ -263,8 +263,10 @@ public class FeatureParity {
         for (int i = 0; i < 25; i++) {
             ChunkPos pos = new ChunkPos(chunkX + i % 5 - 2, chunkZ + i / 5 - 2);
             biomes[i] = new ProtoChunk(pos, UpgradeData.EMPTY, LevelHeightAccessor.create(generator.minY(), generator.height()), ChunkParity.containers, null);
-            ChunkParity.doCreateBiomes.invoke(generator.generator(), net.minecraft.world.level.levelgen.blending.Blender.empty(), state, biomes[i]);
-            biomes[i].setPersistedStatus(ChunkStatus.BIOMES);
+            ChunkParity.doCreateNoiseBiomes.invoke(
+                generator.generator(), net.minecraft.world.level.levelgen.blending.Blender.empty(), state, biomes[i], ChunkParity.containers
+            );
+            biomes[i].setPersistedStatus(ChunkStatus.NOISE_BIOMES);
         }
         ProtoChunk[] region = new ProtoChunk[9];
         for (int j = 0; j < 9; j++) {
@@ -275,14 +277,19 @@ public class FeatureParity {
                 around[k] = biomes[(dz + k / 3) * 5 + dx + k % 3];
             }
             ProtoChunk center = around[4];
-            NoiseChunk noiseChunk = ChunkParity.noiseChunk(state, generator, center);
-            if (noiseChunk != null) {
-                ChunkParity.doFill.invoke(generator.generator(), noiseChunk, center);
-                ChunkParity.surface(seed, state, generator, around, noiseChunk);
-                ChunkParity.carvers(seed, state, generator, around, noiseChunk);
-                noiseChunk.close();
-            }
-            Heightmap.primeHeightmaps(center, EnumSet.of(Heightmap.Types.MOTION_BLOCKING, Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, Heightmap.Types.OCEAN_FLOOR, Heightmap.Types.WORLD_SURFACE));
+            ChunkPos centerPos = center.getPos();
+            net.minecraft.world.level.biome.NoiseBiomeResolver noiseBiomes = (quartX, quartY, quartZ) -> {
+                int ax = (quartX >> 2) - centerPos.x() + 1;
+                int az = (quartZ >> 2) - centerPos.z() + 1;
+                if (ax < 0 || ax > 2 || az < 0 || az > 2) {
+                    throw new IllegalStateException("the biome at quart " + quartX + "," + quartZ + " is outside the region");
+                }
+                return around[az * 3 + ax].getNoiseBiomeChunk().getNoiseBiome(quartX, quartY, quartZ);
+            };
+            center.fillBiomes(new net.minecraft.world.level.biome.CachedChunkBiomeResolver(center, noiseBiomes, BiomeManager.obfuscateSeed(seed)));
+            center.setPersistedStatus(ChunkStatus.BIOMES);
+            ChunkParity.terrain(state, generator, center, true);
+            ChunkParity.primeTerrainHeightmaps(center);
             center.setPersistedStatus(ChunkStatus.TERRAIN);
             region[j] = center;
         }
@@ -328,10 +335,11 @@ public class FeatureParity {
         set(region, "dimensionType", dimensionType(name));
         set(region, "blockTicks", new WorldGenTickAccess<Block>(pos -> region.getChunk(pos).getBlockTicks()));
         set(region, "fluidTicks", new WorldGenTickAccess<Fluid>(pos -> region.getChunk(pos).getFluidTicks()));
-        set(region, "biomeManager", new BiomeManager(region, BiomeManager.obfuscateSeed(seed)));
         set(region, "generatingStep", ChunkPyramid.GENERATION_PYRAMID.getStepTo(ChunkStatus.FEATURES));
         set(region, "subTickCount", new AtomicLong());
-        set(region, "uncachedBiomeResolver", generator.generator().getBiomeSource().createUncachedResolver(state));
+        Field uncachedBiomes = ServerLevel.class.getDeclaredField("uncachedBiomeResolver");
+        uncachedBiomes.setAccessible(true);
+        uncachedBiomes.set(level, new BiomeManager(generator.generator().getBiomeSource().createUncachedResolver(state), BiomeManager.obfuscateSeed(seed)));
         set(region, "centerChunkX", centerPos.x());
         set(region, "centerChunkZ", centerPos.z());
         set(region, "writeRadius", 1);
@@ -572,7 +580,8 @@ public class FeatureParity {
         HolderLookup.RegistryLookup<Biome> biomes = lookup.lookupOrThrow(Registries.BIOME);
         ChunkParity.containers = new PalettedContainerFactory(
             Strategy.createForBlockStates(Block.BLOCK_STATE_REGISTRY), Blocks.AIR.defaultBlockState(), null,
-            Strategy.createForBiomes(ChunkParity.biomeIds(biomes)), biomes.getOrThrow(Biomes.PLAINS), null
+            biomes.getOrThrow(Biomes.PLAINS), Strategy.createForNoiseBiomes(ChunkParity.biomeIds(biomes)), null,
+            Strategy.createForBiomes(ChunkParity.biomeIds(biomes)), null
         );
         featuresPerStep = ChunkGenerator.class.getDeclaredField("featuresPerStep");
         featuresPerStep.setAccessible(true);
@@ -596,7 +605,7 @@ public class FeatureParity {
         for (String biomeName : biomeNames) {
             Holder<Biome> biome = biomes.getOrThrow(ResourceKey.create(Registries.BIOME, Identifier.parse(biomeName)));
             ChunkParity.Generator generator = new ChunkParity.Generator(new NoiseBasedChunkGenerator(new FixedBiomeSource(biome), settings), settings.value(), dimension[0], dimension[1]);
-            RandomState state = RandomState.create(noises, PACK_SEED, generator.settings());
+            RandomState state = RandomState.createForTesting(noises, PACK_SEED, generator.settings());
             ChunkParity.carverChunks.clear();
             for (int[] pos : PACK_CHUNKS) {
                 String prefix = biomeName + " " + pos[0] + "," + pos[1];
@@ -616,7 +625,7 @@ public class FeatureParity {
         for (long seed : ChunkParity.SEEDS) {
             for (String name : DIMENSIONS) {
                 ChunkParity.Generator generator = ChunkParity.generator(lookup, name);
-                RandomState state = RandomState.create(noises, seed, generator.settings());
+                RandomState state = RandomState.createForTesting(noises, seed, generator.settings());
                 ChunkParity.carverChunks.clear();
                 List<int[]> positions = new ArrayList<>(List.of(ChunkParity.CHUNKS));
                 positions.add(new int[] {(int) Math.floorMod(seed * 31L, 41L) - 20, (int) Math.floorMod(seed * 17L, 37L) - 18});
@@ -637,7 +646,9 @@ public class FeatureParity {
                 for (int[] pos : positions) {
                     ProtoChunk[] chunks = terrain(seed, state, generator, pos[0], pos[1]);
                     WorldGenRegion region = worldGenRegion(seed, name, state, generator, chunks);
-                    decorate(generator.generator(), region, chunks[4]);
+                    String trace = seed + " " + name + " " + pos[0] + "," + pos[1];
+                    ChunkParity.out.println(trace + " terrain " + blocks(chunks));
+                    decorate(generator.generator(), region, chunks[4], trace, chunks);
                     for (int i = 0; i < 9; i++) {
                         print(seed + " " + name + " " + pos[0] + "," + pos[1] + " " + (i % 3 - 1) + "," + (i / 3 - 1), chunks[i]);
                     }

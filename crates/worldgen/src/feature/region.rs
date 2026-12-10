@@ -68,7 +68,8 @@ impl<'a> Region<'a> {
         let center = [chunks[4].x(), chunks[4].z()];
         let generation = shape.generation(chunks[4].min_y(), chunks[4].height());
         let sea_level = shape.sea_level;
-        let possible_biomes = BiomeMask::of(chunks[4].biomes_in_palette());
+        // ChunkGenerator.applyBiomeDecoration: collectBiomesInPalette over the 3x3 chunks.
+        let possible_biomes = BiomeMask::of(chunks.iter().flat_map(ProtoChunk::biomes_in_palette));
         let (min_y, height) = (chunks[4].min_y(), chunks[4].height());
         Region {
             chunks,

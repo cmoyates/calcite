@@ -1,4 +1,5 @@
 use calcite_data::Block;
+use calcite_worldgen::chunk::SECTION_BLOCKS;
 use calcite_worldgen::block_entity::BlockEntity;
 use calcite_worldgen::{BiomeRegion, BiomeSource, CarverBiomes, HeightmapKind, LastResult, NoiseGenerator, ProtoChunk, RandomState};
 
@@ -11,13 +12,7 @@ const HEIGHTMAPS: [(HeightmapKind, &str); 6] = [
     (HeightmapKind::MotionBlockingNoLeaves, "MOTION_BLOCKING_NO_LEAVES"),
 ];
 pub const FNV_OFFSET: u64 = 0xcbf2_9ce4_8422_2325;
-const FLUIDS: [&str; 5] = [
-    "minecraft:empty",
-    "minecraft:flowing_water",
-    "minecraft:water",
-    "minecraft:flowing_lava",
-    "minecraft:lava",
-];
+const FLUIDS: [&str; 3] = ["minecraft:empty", "minecraft:water", "minecraft:lava"];
 
 pub fn fnv(hash: u64, value: i64) -> u64 {
     (hash ^ (value as u64 & 0xFFFF_FFFF)).wrapping_mul(0x0100_0000_01b3)
@@ -132,4 +127,23 @@ pub fn print(out: &mut Vec<String>, prefix: &str, chunk: &ProtoChunk) {
         let [x, y, z] = tick.position;
         out.push(format!("{prefix} tick fluid {name} {x},{y},{z} 0 {}", tick.priority));
     }
+}
+
+/// FNV over every non-empty section's block ids, as FeatureParity.blocks.
+pub fn blocks(chunks: &[ProtoChunk]) -> i64 {
+    let mut hash = FNV_OFFSET;
+    let mut ids = [0_u32; SECTION_BLOCKS];
+    for chunk in chunks {
+        for index in 0..chunk.section_count() {
+            let section = chunk.section(index);
+            if section.has_only_air() {
+                continue;
+            }
+            section.block_ids(&mut ids);
+            for id in ids {
+                hash = fnv(hash, i64::from(id));
+            }
+        }
+    }
+    hash as i64
 }

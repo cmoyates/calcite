@@ -38,13 +38,15 @@ public class SavedPieceParity {
         RegistryAccess.Frozen registries = layers.replaceFrom(RegistryLayer.WORLD, world).compositeAccess();
         LevelStorageSource.LevelStorageAccess storage = LevelStorageSource.createDefault(Files.createTempDirectory("saved-piece-parity")).createAccess("world");
         StructureTemplateManager templates = new StructureTemplateManager(resources, storage, DataFixers.getDataFixer(), registries.lookupOrThrow(Registries.BLOCK));
-        StructurePieceSerializationContext serialization = new StructurePieceSerializationContext(resources, registries, templates);
+        StructurePieceSerializationContext serialization = new StructurePieceSerializationContext(registries, templates);
         BufferedReader input = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8));
         int index = 0;
         for (String line = input.readLine(); line != null; line = input.readLine()) {
             CompoundTag tag = TagParser.parseCompoundFully(line);
             System.out.println("case " + index + " loads");
-            StructureStart start = StructureStart.loadStaticStart(serialization, tag, 0L);
+            net.minecraft.world.level.levelgen.structure.Structure structure = registries.lookupOrThrow(Registries.STRUCTURE)
+                .getValue(net.minecraft.resources.Identifier.parse(tag.getStringOr("id", "")));
+            StructureStart start = structure == null ? null : StructureStart.load(serialization, tag, 0L, structure);
             ChunkPos chunk = new ChunkPos(tag.getIntOr("ChunkX", 0), tag.getIntOr("ChunkZ", 0));
             System.out.println("case " + index + " saved " + (start == null ? "nothing" : start.createTag(serialization, chunk)));
             index++;

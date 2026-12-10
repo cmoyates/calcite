@@ -183,7 +183,7 @@ final class BeardParity {
                         columns = fnv(columns, column.surfaceGradientX());
                         columns = fnv(columns, column.surfaceGradientZ());
                         for (int y = 0; y <= column.topIndexY(); y++) {
-                            BlockState block = column.getBlockForIndex(y);
+                            net.minecraft.world.level.block.state.BlockState block = column.getBlockForIndex(y);
                             columns = fnv(columns, block == null ? -1 : Block.BLOCK_STATE_REGISTRY.getId(block));
                             columns = fnv(columns, column.scheduleFluidUpdateForIndex(y) ? 1 : 0);
                         }

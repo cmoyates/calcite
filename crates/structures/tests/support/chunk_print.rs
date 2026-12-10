@@ -14,13 +14,7 @@ const HEIGHTMAPS: [(HeightmapKind, &str); 6] = [
     (HeightmapKind::MotionBlockingNoLeaves, "MOTION_BLOCKING_NO_LEAVES"),
 ];
 const FNV_OFFSET: u64 = 0xcbf2_9ce4_8422_2325;
-const FLUIDS: [&str; 5] = [
-    "minecraft:empty",
-    "minecraft:flowing_water",
-    "minecraft:water",
-    "minecraft:flowing_lava",
-    "minecraft:lava",
-];
+const FLUIDS: [&str; 3] = ["minecraft:empty", "minecraft:water", "minecraft:lava"];
 
 fn fnv(hash: u64, value: i64) -> u64 {
     (hash ^ (value as u64 & 0xFFFF_FFFF)).wrapping_mul(0x0100_0000_01b3)

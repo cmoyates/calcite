@@ -93,6 +93,7 @@ fn build(terrain: &FlatTerrain, [x, z]: [i32; 2]) -> Vec<ProtoChunk> {
                         }
                     }
                 }
+                chunk.set_section_biomes(section, calcite_worldgen::SectionBiomes::single(terrain.biome()));
             }
             chunk.set_status(ChunkStatus::Biomes);
             for (layer, state) in terrain.terrain_layers(height as usize) {

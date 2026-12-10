@@ -40,7 +40,7 @@ pub use base_column::NoiseColumn;
 pub use biome::{Biome, BiomeSource};
 pub use biome_resolver::ColumnResolver;
 pub use biome_manager::{BiomeRegion, upscale_biomes};
-pub use chunk::{ChunkBiomes, ChunkStatus, HeightmapKind, ProtoChunk};
+pub use chunk::{ChunkBiomes, ChunkStatus, HeightmapKind, ProtoChunk, SectionBiomes};
 pub use climate::{LastResult, ParameterList};
 pub use flat::FlatTerrain;
 pub use compile::Function;

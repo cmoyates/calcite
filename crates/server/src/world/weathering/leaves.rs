@@ -25,7 +25,10 @@ impl Level {
                 break;
             }
         }
-        self.set_block(pos, with(state, DISTANCE, &distance.to_string()), UPDATE_ALL);
+        let updated = with(state, DISTANCE, &distance.to_string());
+        if updated != state {
+            self.set_block(pos, updated, UPDATE_ALL);
+        }
     }
 }
 

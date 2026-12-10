@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::env;
 use std::path::Path;
 
-use features::{FNV_OFFSET, fnv, print, terrain};
+use features::{blocks, print, terrain};
 use pack_source::PackSource;
 use pack_world::install_world;
 use calcite_parity::{Helper, compare_lines};
@@ -40,24 +40,6 @@ const TERRAIN: &str = "terrain";
 const FEATURE: &str = "feature";
 const END_STATE: &str = "the chunks after every feature";
 const SHOWN: usize = 60;
-
-fn blocks(chunks: &[ProtoChunk]) -> i64 {
-    let mut hash = FNV_OFFSET;
-    let mut ids = [0_u32; SECTION_BLOCKS];
-    for chunk in chunks {
-        for index in 0..chunk.section_count() {
-            let section = chunk.section(index);
-            if section.has_only_air() {
-                continue;
-            }
-            section.block_ids(&mut ids);
-            for id in ids {
-                hash = fnv(hash, i64::from(id));
-            }
-        }
-    }
-    hash as i64
-}
 
 #[derive(Default)]
 struct Run<'a> {

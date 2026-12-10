@@ -33,12 +33,13 @@ impl Tag {
 
     pub fn contains_fluid(&self, state: BlockState) -> bool {
         let fluid = state.fluid();
-        let name = match (fluid.is_water(), fluid.is_lava(), fluid.is_source()) {
-            (true, _, true) => "minecraft:water",
-            (true, _, false) => "minecraft:flowing_water",
-            (_, true, true) => "minecraft:lava",
-            (_, true, false) => "minecraft:flowing_lava",
-            _ => "minecraft:empty",
+        // 26.4: one fluid type per liquid; source and level are state.
+        let name = if fluid.is_water() {
+            "minecraft:water"
+        } else if fluid.is_lava() {
+            "minecraft:lava"
+        } else {
+            "minecraft:empty"
         };
         registry(FLUID_REGISTRY).and_then(|fluids| fluids.id_of(name)).is_some_and(|id| self.has(id))
     }

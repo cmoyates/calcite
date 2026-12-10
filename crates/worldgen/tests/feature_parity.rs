@@ -2,7 +2,8 @@
 mod features;
 
 
-use features::{print, terrain};
+use features::{blocks, print, terrain};
+use calcite_worldgen::feature::defs::placed_names;
 use calcite_parity::{compare_lines, run_java};
 use calcite_worldgen::definition::settings;
 use calcite_worldgen::feature::{Decorator, Region};
@@ -99,8 +100,13 @@ fn features_match_vanilla() {
                 let mut unused = LastResult::default();
                 let last = last.unwrap_or(&mut unused);
                 let mut chunks = terrain(seed, name, &state, &generator, &source, last, &mut carver_biomes, pos);
+                let trace = format!("{seed} {name} {},{}", pos[0], pos[1]);
+                out.push(format!("{trace} terrain {}", blocks(&chunks)));
                 let mut region = Region::new(seed, generator.shape(), &mut chunks);
-                decorator.decorate(&mut region);
+                decorator.decorate_observed(&mut region, &mut |_, _, _, _| {}, &mut |step, placed, region| {
+                    let id = placed_names().get(usize::from(placed)).copied().unwrap_or("inline");
+                    out.push(format!("{trace} feature {step} {id} {}", blocks(region.chunks())));
+                });
                 for (index, chunk) in chunks.iter().enumerate() {
                     let offset = [index as i32 % 3 - 1, index as i32 / 3 - 1];
                     print(&mut out, &format!("{seed} {name} {},{} {},{}", pos[0], pos[1], offset[0], offset[1]), chunk);

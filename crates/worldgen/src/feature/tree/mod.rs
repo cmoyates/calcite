@@ -64,7 +64,10 @@ pub fn place<L: FeatureLevel>(def: &'static TreeDef, level: &mut L, random: &mut
     for set in [&roots, &trunks, &foliage, &decorations] {
         set.iter().for_each(|position| bounds.include(position));
     }
-    let shape = leaves::update_leaves(level, random, &bounds, &trunks, &decorations, &roots);
+    let mut shape = leaves::update_leaves(level, random, &bounds, &trunks, &decorations, &roots);
+    for position in foliage.iter() {
+        shape.fill(bounds.local(position));
+    }
     update_shape_at_edge(level, random, 3, &shape, bounds.min());
     true
 }

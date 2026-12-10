@@ -5,6 +5,7 @@ import net.minecraft.core.HolderGetter;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.resources.RegistryOps;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.LevelHeightAccessor;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.chunk.ChunkGeneratorStructureState;
 import net.minecraft.world.level.levelgen.FlatLevelSource;
@@ -28,7 +29,7 @@ public class FlatParity {
         RegistryOps<JsonElement> ops = RegistryOps.create(JsonOps.INSTANCE, StructureParity.registries);
         FlatLevelGeneratorSettings settings = FlatLevelGeneratorSettings.CODEC.parse(ops, json).getOrThrow();
         FlatLevelSource generator = new FlatLevelSource(settings);
-        RandomState state = RandomState.create(noises, seed, false, Blocks.STONE.defaultBlockState(), DUMMY_SEA_LEVEL, NoiseRouterData.none());
+        RandomState state = RandomState.createForGenerator(noises, seed, generator, LevelHeightAccessor.create(MIN_Y, HEIGHT));
         ChunkGeneratorStructureState structureState = generator.createState(structureSets, state, seed);
         StructureParity.Dimension dimension = new StructureParity.Dimension(generator, null, MIN_Y, HEIGHT, Level.OVERWORLD);
         PlacementParity.place(new PlacementParity.Run(name, seed, radius), dimension, state, structureState, true);

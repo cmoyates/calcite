@@ -140,6 +140,17 @@ pub fn attaches_to<L: LevelReader + ?Sized>(level: &L, direction: Direction, nei
     level.face_sturdy(neighbor, neighbor_position, face, SupportType::Full) || level.collision_face_full(neighbor, neighbor_position, face)
 }
 
+/// 26.4 MushroomBlock.canSpreadTo: empty, and on an override block, or dark and center-supported.
+pub fn mushroom_can_spread_to<L: LevelReader + ?Sized>(level: &L, position: [i32; 3]) -> bool {
+    if !level.is_empty_block(position) {
+        return false;
+    }
+    if has(level.block(below(position)), "minecraft:overrides_mushroom_light_requirement") {
+        return true;
+    }
+    level.raw_brightness(position) < 13 && can_support_center(level, below(position), Direction::Up)
+}
+
 pub fn has_any_face(state: BlockState) -> bool {
     Direction::ALL.iter().any(|direction| property(state, direction.name()) == Some("true"))
 }
@@ -193,11 +204,8 @@ pub fn can_survive<L: LevelReader + ?Sized>(state: BlockState, level: &L, positi
             let fluid = level.fluid(position);
             may_place_on(state, level, below(position)) && fluid.is_water() && fluid.amount == 8
         }
-        SurviveClass::MushroomBlock => {
-            let under = level.block(below(position));
-            has(under, "minecraft:overrides_mushroom_light_requirement")
-                || level.raw_brightness(position) < 13 && may_place_on(state, level, below(position))
-        }
+        // 26.4: survival is only center support; the light rule moved to MushroomBlock.canSpreadTo.
+        SurviveClass::MushroomBlock => can_support_center(level, below(position), Direction::Up),
         SurviveClass::LeafLitterBlock => sturdy(level, below(position), Direction::Up, SupportType::Full),
         SurviveClass::CarpetBlock => !level.is_empty_block(below(position)),
         SurviveClass::SeaPickleBlock => may_place_on(state, level, below(position)),

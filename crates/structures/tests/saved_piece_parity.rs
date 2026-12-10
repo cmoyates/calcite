@@ -15,10 +15,12 @@ fn ours() -> Vec<String> {
         };
         out.push(format!("case {index} loads"));
         let mut problems = Vec::new();
-        let start = StructureStart::load(&tag, 0, &mut problems);
+        let name = tag.string("id").unwrap_or_default();
+        let name = if name.contains(':') { name.to_owned() } else { format!("minecraft:{name}") };
+        let start = calcite_structures::definition::structure_index(&name).and_then(|structure| StructureStart::load(&tag, 0, structure, &mut problems));
         for problem in problems {
             match problem {
-                Problem::Error(message) => out.push(format!("error {message}")),
+                Problem::Error(message) => out.push(format!("error {}", without_structure_identity(&message))),
                 Problem::Warning(message) => out.push(format!("warning {message}")),
             }
         }
@@ -28,11 +30,19 @@ fn ours() -> Vec<String> {
     out
 }
 
+/// Vanilla logs a start without pieces with the structure's object identity (`JigsawStructure@1d0b8d3c`).
+fn without_structure_identity(message: &str) -> String {
+    match message.strip_prefix("Structure ").and_then(|rest| rest.strip_suffix(" had no pieces")) {
+        Some(_) => "Structure <structure> had no pieces".to_owned(),
+        None => message.to_owned(),
+    }
+}
+
 fn vanilla() -> Vec<String> {
     run_java(env!("CARGO_MANIFEST_DIR"), "tests/SavedPieceParity.java", &[], CASES.as_bytes())
         .into_iter()
         .filter_map(|line| match line.split_once(ERROR) {
-            Some((_, message)) => Some(format!("error {message}")),
+            Some((_, message)) => Some(format!("error {}", without_structure_identity(message))),
             None => line.split_once(PRINTED).map(|(_, printed)| printed.to_owned()),
         })
         .collect()

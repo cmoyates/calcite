@@ -131,7 +131,7 @@ fn drop_chances(tag: &Tag) -> DataResult<'_, ()> {
                 failed.insert(key.to_owned(), value.clone());
             }
             if !slot {
-                messages.push(format!("Unknown element name:{key}"));
+                messages.push(format!("Unknown element name: {key}"));
             }
             if let Err(message) = chance {
                 messages.push(message);
