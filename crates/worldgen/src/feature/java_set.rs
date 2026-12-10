@@ -1,4 +1,3 @@
-mod removal;
 mod tree;
 
 pub(super) const NIL: u32 = u32::MAX;
@@ -216,22 +215,5 @@ impl PosSet {
 
     pub fn to_vec(&self) -> Vec<[i32; 3]> {
         self.iter().collect()
-    }
-
-    pub fn pop_first(&mut self) -> Option<[i32; 3]> {
-        let bucket = self.table.iter().position(|&node| node != NIL)?;
-        let node = self.table[bucket];
-        if self.nodes[node as usize].tree {
-            self.remove_tree_node(bucket, node);
-        } else {
-            let next = self.nodes[node as usize].next;
-            self.table[bucket] = next;
-            if next != NIL {
-                self.nodes[next as usize].prev = NIL;
-            }
-        }
-        self.size -= 1;
-        self.free.push(node);
-        Some(self.nodes[node as usize].pos)
     }
 }

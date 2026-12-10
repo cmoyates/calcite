@@ -14,11 +14,10 @@ use pack_source::PackSource;
 use pack_world::install_world;
 use calcite_parity::{Helper, compare_lines};
 use calcite_worldgen::biome::{biome, biome_names};
-use calcite_worldgen::chunk::SECTION_BLOCKS;
 use calcite_worldgen::definition::settings;
 use calcite_worldgen::feature::defs::placed_names;
 use calcite_worldgen::feature::{Decorator, Region};
-use calcite_worldgen::{BiomeSource, CarverBiomes, LastResult, NoiseGenerator, ProtoChunk, RandomState};
+use calcite_worldgen::{BiomeSource, CarverBiomes, LastResult, NoiseGenerator, RandomState};
 
 const PACK_VARIABLE: &str = "FEATURE_PACK";
 const BIOMES_VARIABLE: &str = "FEATURE_PACK_BIOMES";

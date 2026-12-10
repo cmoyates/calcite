@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use calcite_worldgen::definition::settings;
-use calcite_worldgen::{BiomeRegion, BiomeSource, LastResult, NoiseGenerator, ParameterList, ProtoChunk, RandomState};
+use calcite_worldgen::{BiomeRegion, BiomeSource, CarverBiomes, LastResult, NoiseGenerator, ParameterList, ProtoChunk, RandomState};
 
 use super::world::TestChunk;
 
@@ -11,6 +11,7 @@ const HEIGHT: i32 = 384;
 pub struct Terrain {
     list: ParameterList,
     last: LastResult,
+    carver_biomes: CarverBiomes,
     generator: NoiseGenerator,
     states: HashMap<i64, RandomState>,
 }
@@ -21,6 +22,7 @@ impl Default for Terrain {
         Terrain {
             list: ParameterList::preset("minecraft:overworld").expect("the overworld preset exists"),
             last: LastResult::default(),
+            carver_biomes: CarverBiomes::default(),
             generator: NoiseGenerator::new(overworld),
             states: HashMap::new(),
         }
@@ -40,11 +42,9 @@ impl Terrain {
             })
             .collect();
         let biomes = BiomeRegion::new(seed, std::array::from_fn(|index| &chunks[index]));
-        let chunk = &mut chunks[4];
-        let mut noise = self.generator.noise_chunk(state, chunk).expect("the overworld has terrain");
-        self.generator.fill_from_noise(state, &mut noise, chunk);
-        self.generator.build_surface(state, &mut noise, &biomes, chunk);
-        self.generator.carve(state, &mut noise, &source, &mut self.last, chunk);
+        let mut chunk = chunks.swap_remove(4);
+        calcite_worldgen::upscale_biomes(&biomes, &mut chunk);
+        self.generator.build_terrain(state, &source, &mut self.last, &mut self.carver_biomes, &mut chunk);
         let mut lit = TestChunk::new(MIN_Y, HEIGHT);
         for index in 0..chunk.section_count() {
             let section = chunk.section(index);

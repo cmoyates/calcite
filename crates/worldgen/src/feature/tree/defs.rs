@@ -22,7 +22,8 @@ pub struct TrunkDef {
 }
 
 pub enum TrunkKind {
-    Straight,
+    /// 26.4: a square trunk trunk_width blocks across.
+    Straight { trunk_width: IntDef },
     Forking,
     Giant,
     MegaJungle,
