@@ -187,7 +187,23 @@ fn following(lines: &[String], index: usize) -> &[String] {
     &lines[start..(start + FOLLOWING_LINES).min(lines.len())]
 }
 
+/// Set to a folder to keep both outputs of every comparison, named after the test thread.
+const DUMP_VARIABLE: &str = "CALCITE_PARITY_DUMP";
+
+fn dump(vanilla: &[String], ours: &[String]) {
+    let Some(folder) = std::env::var_os(DUMP_VARIABLE) else {
+        return;
+    };
+    let folder = std::path::PathBuf::from(folder);
+    std::fs::create_dir_all(&folder).expect("the dump folder can be created");
+    let name = std::thread::current().name().unwrap_or("parity").replace("::", ".");
+    for (side, lines) in [("vanilla", vanilla), ("ours", ours)] {
+        std::fs::write(folder.join(format!("{name}.{side}.txt")), lines.join("\n")).expect("the dump can be written");
+    }
+}
+
 pub fn compare_lines(vanilla: &[String], ours: &[String]) -> Comparison {
+    dump(vanilla, ours);
     let mut comparison = Comparison {
         approximate: 0,
         inexact: 0,

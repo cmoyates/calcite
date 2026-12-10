@@ -193,9 +193,10 @@ class TickShell {
         int seaLevel;
         net.minecraft.world.level.border.WorldBorder border;
         List<Entity> present;
+        Holder<Biome> biome;
 
         ShellLevel() {
-            super(null, null, null, null, null, null, false, 0L, null, false);
+            super(null, null, null, null, null, null, null, false);
         }
 
         @Override
@@ -206,6 +207,11 @@ class TickShell {
         @Override
         public int getNextEntityId() {
             return ++entityIds;
+        }
+
+        @Override
+        public Holder<Biome> getUncachedBiome(final int x, final int y, final int z) {
+            return this.biome;
         }
 
         @Override
@@ -457,11 +463,11 @@ class TickShell {
         set(level, Level.class, "soundSeedGenerator", RandomSource.create(0L));
         set(level, Level.class, "thread", Thread.currentThread());
         set(level, Level.class, "neighborUpdater", new CollectingNeighborUpdater(level, MAX_CHAINED_UPDATES));
-        set(level, Level.class, "biomeManager", new BiomeManager(level, BiomeManager.obfuscateSeed(0L)));
         level.fluids = new LevelTicks<>(pos -> true);
         set(level, ServerLevel.class, "fluidTicks", level.fluids);
         set(level, ServerLevel.class, "dragonParts", new it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap<>());
         Holder<Biome> biome = lookup.lookupOrThrow(Registries.BIOME).getOrThrow(ResourceKey.create(Registries.BIOME, Identifier.parse(biomeName)));
+        level.biome = biome;
         for (int x = -RADIUS; x <= RADIUS; x++) {
             for (int z = -RADIUS; z <= RADIUS; z++) {
                 RecordingChunk chunk = new RecordingChunk(level, new ChunkPos(x, z));
@@ -475,16 +481,17 @@ class TickShell {
     }
 
     @SuppressWarnings("unchecked")
+    /** 26.4 sections hold block-resolution biomes: 16x16x16. */
     static void fillBiome(LevelChunkSection section, Holder<Biome> biome) throws Exception {
-        net.minecraft.world.level.chunk.PalettedContainer<Holder<Biome>> biomes =
-            (net.minecraft.world.level.chunk.PalettedContainer<Holder<Biome>>) get(section, LevelChunkSection.class, "biomes");
-        for (int y = 0; y < 4; y++) {
-            for (int z = 0; z < 4; z++) {
-                for (int x = 0; x < 4; x++) {
+        net.minecraft.world.level.chunk.PalettedContainer<Holder<Biome>> biomes = containers.createForBiomes();
+        for (int y = 0; y < 16; y++) {
+            for (int z = 0; z < 16; z++) {
+                for (int x = 0; x < 16; x++) {
                     biomes.getAndSetUnchecked(x, y, z, biome);
                 }
             }
         }
+        set(section, LevelChunkSection.class, "biomes", biomes);
     }
 
     static LevelChunk chunk(ShellLevel level, int x, int z) {
@@ -551,26 +558,27 @@ class TickShell {
         set(server, net.minecraft.server.MinecraftServer.class, "debugSubscribers", new net.minecraft.util.debug.ServerDebugSubscribers(server));
         HolderLookup.RegistryLookup<Biome> biomes = lookup.lookupOrThrow(Registries.BIOME);
         List<Holder.Reference<Biome>> holders = biomes.listElements().toList();
+        net.minecraft.core.IdMap<Holder<Biome>> biomeIds = new net.minecraft.core.IdMap<Holder<Biome>>() {
+            public int getId(Holder<Biome> holder) {
+                return holders.indexOf(holder);
+            }
+
+            public Holder<Biome> byId(int id) {
+                return id >= 0 && id < holders.size() ? holders.get(id) : null;
+            }
+
+            public int size() {
+                return holders.size();
+            }
+
+            public java.util.Iterator<Holder<Biome>> iterator() {
+                return holders.stream().<Holder<Biome>>map(holder -> holder).iterator();
+            }
+        };
         containers = new PalettedContainerFactory(
             Strategy.createForBlockStates(Block.BLOCK_STATE_REGISTRY), Blocks.AIR.defaultBlockState(), null,
-            Strategy.createForBiomes(new net.minecraft.core.IdMap<Holder<Biome>>() {
-                public int getId(Holder<Biome> holder) {
-                    return holders.indexOf(holder);
-                }
-
-                public Holder<Biome> byId(int id) {
-                    return id >= 0 && id < holders.size() ? holders.get(id) : null;
-                }
-
-                public int size() {
-                    return holders.size();
-                }
-
-                public java.util.Iterator<Holder<Biome>> iterator() {
-                    return holders.stream().<Holder<Biome>>map(holder -> holder).iterator();
-                }
-            }),
-            biomes.getOrThrow(net.minecraft.world.level.biome.Biomes.PLAINS), null
+            biomes.getOrThrow(net.minecraft.world.level.biome.Biomes.PLAINS), Strategy.createForNoiseBiomes(biomeIds), null,
+            Strategy.createForBiomes(biomeIds), null
         );
     }
 }
