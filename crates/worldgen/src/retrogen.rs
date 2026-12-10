@@ -9,7 +9,9 @@ use crate::chunk::ProtoChunk;
 pub const UPGRADE_MIN_Y: i32 = -64;
 pub const UPGRADE_HEIGHT: i32 = 64;
 const MAX_GENERATED_BEDROCK_Y: i32 = 4;
-const RETAINED_BIOMES: [&str; 3] = ["minecraft:lush_caves", "minecraft:dripstone_caves", "minecraft:deep_dark"];
+/// #generated_in_below_zero_retrogen, which 26.4 points at #is_cave.
+const RETAINED_BIOMES: [&str; 5] =
+    ["minecraft:lush_caves", "minecraft:deep_dark", "minecraft:dripstone_caves", "minecraft:sulfur_caves", "minecraft:ice_caves"];
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Retrogen {

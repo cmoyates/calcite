@@ -83,8 +83,8 @@ impl Draft {
         self.raw.biomes()
     }
 
-    /// A chunk's noise biomes, for a neighbour's biome region. A chunk past features keeps none: like 26.4's
-    /// BlendingData, the block biome 2 into each quart stands in.
+    /// A chunk's noise biomes, for a neighbour's biome region. A chunk past features keeps none:
+    /// ChunkStatusTasks.makeNoiseBiomeResolver reads its block biome at the quart's corner (QuartPos.toBlock).
     pub fn biomes_only(chunk: &Chunk) -> ChunkBiomes {
         let mut biomes = ChunkBiomes::new(chunk.x, chunk.z, chunk.min_y, chunk.sections.len() as i32 * 16);
         for (index, section) in chunk.sections.iter().enumerate() {
@@ -92,7 +92,7 @@ impl Draft {
                 let [x, y, z] = unpack_quart(slot);
                 let biome = match &section.noise_biomes {
                     Some(noise_biomes) => noise_biomes.get(slot),
-                    None => section.biomes.get((((y * 4 + 2) << 8) | ((z * 4 + 2) << 4) | (x * 4 + 2)) as usize),
+                    None => section.biomes.get((((y * 4) << 8) | ((z * 4) << 4) | (x * 4)) as usize),
                 };
                 biomes.set(index, x, y, z, biome as u16);
             }
