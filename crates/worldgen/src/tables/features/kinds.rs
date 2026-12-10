@@ -147,17 +147,17 @@ fn ore(body: &Value) -> OreDef {
 
 fn spring(body: &Value) -> SpringDef {
     let fluid = body.at(0);
+    let source = fluid.at(1).boolean();
+    let amount = fluid.at(2).int();
     let kind = match fluid.at(0).text() {
         "minecraft:water" => FluidKind::Water,
-        "minecraft:flowing_water" => FluidKind::FlowingWater,
         "minecraft:lava" => FluidKind::Lava,
-        "minecraft:flowing_lava" => FluidKind::FlowingLava,
         _ => FluidKind::Empty,
     };
     SpringDef {
         fluid: kind,
-        falling: fluid.at(1).boolean(),
-        amount: fluid.at(2).int(),
+        source,
+        amount,
         requires_block_below: body.at(1).boolean(),
         rock_count: body.at(2).int(),
         hole_count: body.at(3).int(),

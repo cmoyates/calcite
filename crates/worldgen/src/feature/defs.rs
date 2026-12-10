@@ -72,7 +72,7 @@ pub enum PredicateDef {
     AnyOf(&'static [PredicateDef]),
     MatchingBlocks { offset: [i32; 3], blocks: BlockSet },
     MatchingBlockTag { offset: [i32; 3], tag: TagId },
-    MatchingFluids { offset: [i32; 3], fluids: IdSet<FluidKind> },
+    MatchingFluids { offset: [i32; 3], fluids: IdSet<FluidKind>, state: &'static [FluidPropertyTest] },
     Solid { offset: [i32; 3] },
     Replaceable { offset: [i32; 3] },
     InsideWorldBounds { offset: [i32; 3] },
@@ -188,7 +188,7 @@ impl ProviderNoise {
 
 pub struct SpringDef {
     pub fluid: FluidKind,
-    pub falling: bool,
+    pub source: bool,
     pub amount: i32,
     pub requires_block_below: bool,
     pub rock_count: i32,
@@ -413,4 +413,32 @@ pub fn bone_meal_tag() -> Cow<'static, [FeatureId]> {
 
 pub fn placed_name(placed: PlacedId) -> &'static str {
     tables().features.placed_names.get(usize::from(placed)).copied().unwrap_or("an inline placed feature")
+}
+
+/// One entry of a matching_fluids predicate's `state` (vanilla StatePropertiesPredicate on a fluid state). Booleans
+/// compare as false < true; an unknown property or a value the property can't take never matches.
+#[derive(Clone, Copy, Debug)]
+pub struct FluidPropertyTest {
+    pub property: FluidProperty,
+    pub min: Option<i32>,
+    pub max: Option<i32>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FluidProperty {
+    Source,
+    Level,
+    Never,
+}
+
+impl FluidPropertyTest {
+    pub fn matches(self, fluid: crate::feature::traits::Fluid) -> bool {
+        let value = match self.property {
+            _ if fluid.is_empty() => return false,
+            FluidProperty::Source => i32::from(fluid.source),
+            FluidProperty::Level => i32::from(fluid.amount),
+            FluidProperty::Never => return false,
+        };
+        self.min.is_none_or(|min| value >= min) && self.max.is_none_or(|max| value <= max)
+    }
 }

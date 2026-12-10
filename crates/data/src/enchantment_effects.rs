@@ -31,7 +31,8 @@ pub enum DiskTest {
     All(&'static [DiskTest]),
     BlockTag { offset: [i32; 3], tag: &'static str },
     Blocks { offset: [i32; 3], blocks: &'static [u32] },
-    Fluids { offset: [i32; 3], fluids: &'static [u32] },
+    /// `source` is the 26.4 `state: {source: ...}` filter; other state filters take the general path.
+    Fluids { offset: [i32; 3], fluids: &'static [u32], source: Option<bool> },
     Unobstructed { offset: [i32; 3] },
 }
 

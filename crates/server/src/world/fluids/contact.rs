@@ -99,7 +99,7 @@ impl FluidContact {
 }
 
 fn affects_flow(kind: FluidType, neighbour: FluidState) -> bool {
-    neighbour.is_empty() || neighbour.kind().is_same(kind)
+    neighbour.is_empty() || neighbour.kind() == kind
 }
 
 impl Level {
@@ -223,7 +223,7 @@ impl Level {
 
     fn is_solid_face(&self, kind: FluidType, pos: Pos, direction: Direction) -> bool {
         let state = self.block(pos);
-        if state.fluid_state().kind().is_same(kind) {
+        if state.fluid_state().kind() == kind {
             return false;
         }
         if direction == Direction::Up {

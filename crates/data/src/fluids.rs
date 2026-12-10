@@ -8,14 +8,12 @@ const LIQUID: u16 = 4 << 8;
 const FULL_AMOUNT: u8 = 8;
 
 pub(crate) struct FluidRules {
-    pub(crate) source: i8,
-    pub(crate) flowing: i8,
+    pub(crate) flows: bool,
     pub(crate) delay: [i32; 2],
     pub(crate) slope: [i32; 2],
     pub(crate) drop_off: [i32; 2],
     pub(crate) bucket: u32,
     pub(crate) pickup_sound: i32,
-    pub(crate) is_source: bool,
     pub(crate) explosion_resistance: f32,
 }
 
@@ -84,20 +82,9 @@ impl FluidType {
         &FLUID_RULES[usize::from(self.0)]
     }
 
+    /// Since 26.4 a fluid type is just empty, water or lava: source and flowing are state, not separate types.
     pub fn is_empty(self) -> bool {
-        self.rules().source < 0
-    }
-
-    pub fn source(self) -> FluidType {
-        u8::try_from(self.rules().source).map_or(self, FluidType)
-    }
-
-    pub fn flowing(self) -> FluidType {
-        u8::try_from(self.rules().flowing).map_or(self, FluidType)
-    }
-
-    pub fn is_same(self, other: FluidType) -> bool {
-        self.source() == other.source()
+        !self.rules().flows
     }
 
     pub fn tick_delay(self, fast_lava: bool) -> i32 {
@@ -136,19 +123,20 @@ impl FluidType {
         u32::try_from(self.rules().pickup_sound).ok()
     }
 
-    pub fn source_state(self, falling: bool) -> FluidState {
+    pub fn source_state(self) -> FluidState {
         FluidState {
-            kind: self.source(),
+            kind: self,
             amount: FULL_AMOUNT,
-            falling,
+            source: true,
         }
     }
 
-    pub fn flowing_state(self, amount: u8, falling: bool) -> FluidState {
+    /// A flowing state; amount 8 is falling.
+    pub fn flowing_state(self, amount: u8) -> FluidState {
         FluidState {
-            kind: self.flowing(),
+            kind: self,
             amount,
-            falling,
+            source: false,
         }
     }
 }
@@ -157,14 +145,14 @@ impl FluidType {
 pub struct FluidState {
     kind: FluidType,
     amount: u8,
-    falling: bool,
+    source: bool,
 }
 
 impl FluidState {
     pub const EMPTY: FluidState = FluidState {
         kind: FluidType::EMPTY,
         amount: 0,
-        falling: false,
+        source: false,
     };
 
     pub fn kind(self) -> FluidType {
@@ -175,8 +163,9 @@ impl FluidState {
         self.amount
     }
 
+    /// Vanilla 26.4 FlowingFluid.isFalling: a full flowing state.
     pub fn is_falling(self) -> bool {
-        self.falling
+        !self.source && self.amount == FULL_AMOUNT && !self.is_empty()
     }
 
     pub fn is_empty(self) -> bool {
@@ -184,7 +173,12 @@ impl FluidState {
     }
 
     pub fn is_source(self) -> bool {
-        self.kind.rules().is_source
+        self.source
+    }
+
+    /// FluidState.isSourceOfType: what 26.3's comparison against the source fluid type meant.
+    pub fn is_source_of(self, kind: FluidType) -> bool {
+        self.source && self.kind == kind
     }
 
     pub fn is_full(self) -> bool {
@@ -196,7 +190,7 @@ impl FluidState {
     }
 
     pub fn legacy_block(self) -> BlockState {
-        let slot = usize::from(self.amount) * 2 + usize::from(self.falling);
+        let slot = usize::from(self.amount) * 2 + usize::from(self.source);
         BlockState::from_id(FLUID_LEGACY_BLOCKS[usize::from(self.kind.0)][slot]).unwrap_or(BlockState::AIR)
     }
 }
@@ -207,7 +201,7 @@ impl BlockState {
         FluidState {
             kind: FluidType((packed & 7) as u8),
             amount: ((packed >> 3) & 15) as u8,
-            falling: packed & 128 != 0,
+            source: packed & 128 != 0,
         }
     }
 

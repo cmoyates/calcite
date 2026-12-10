@@ -173,7 +173,9 @@ pub fn can_survive<L: LevelReader + ?Sized>(state: BlockState, level: &L, positi
         SurviveClass::ChorusFlowerBlock => chorus_flower(level, position),
         SurviveClass::FrogspawnBlock => {
             let ground = below(position);
-            let supports = fluid_tag("minecraft:supports_frogspawn").contains(&(level.fluid(ground).kind as u32));
+            // 26.4 FrogspawnBlock.supportsFrogSpawn: isSourceOfType(FluidTags.SUPPORTS_FROGSPAWN).
+            let ground_fluid = level.fluid(ground);
+            let supports = ground_fluid.source && fluid_tag("minecraft:supports_frogspawn").contains(&(ground_fluid.kind as u32));
             (supports || has(level.block(ground), "minecraft:supports_frogspawn")) && level.fluid(position).is_empty()
         }
         SurviveClass::SmallDripleafBlock => {
@@ -391,11 +393,12 @@ fn may_place_on<L: LevelReader + ?Sized>(state: BlockState, level: &L, position:
         "SeaPickleBlock" => level.collision_top(ground, position) || level.face_sturdy(ground, position, Direction::Up, SupportType::Full),
         "LilyPadBlock" => {
             let fluid = level.fluid(position);
-            let supports = fluid_tag("minecraft:supports_lily_pad").contains(&(fluid.kind as u32));
+            // 26.4 LilyPadBlock: fluidState.isSourceOfType(FluidTags.SUPPORTS_LILY_PAD).
+            let supports = fluid.source && fluid_tag("minecraft:supports_lily_pad").contains(&(fluid.kind as u32));
             (supports || has(ground, "minecraft:supports_lily_pad")) && level.fluid(above(position)).is_empty()
         }
         "SmallDripleafBlock" => {
-            let water_above = level.fluid(above(position)).kind == FluidKind::Water;
+            let water_above = level.fluid(above(position)).is_source_of(FluidKind::Water);
             has(ground, "minecraft:supports_small_dripleaf") || water_above && has(ground, "minecraft:supports_vegetation")
         }
         class => panic!("mayPlaceOn of {class} isn't ported"),

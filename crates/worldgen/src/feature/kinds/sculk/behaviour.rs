@@ -31,7 +31,7 @@ pub(super) fn spread_vein<L: SculkLevel>(
                 return vein_spreader(true).spread_all(level, random, here, position, post) > 0;
             }
             Some(faces) if faces != 0 => {
-                if !state.is_air() && fluid(state).kind != FluidKind::Water {
+                if !state.is_air() && !fluid(state).is_source_of(FluidKind::Water) {
                     return false;
                 }
                 return regrow(level, random, position, state, faces);
@@ -127,7 +127,7 @@ fn decay_penalty(position: [i32; 3], origin: [i32; 3], charge: i32, config: &Scu
 
 fn can_place_growth<L: LevelReader>(level: &L, position: [i32; 3]) -> bool {
     let above = level.block(offset(position, 0, 1, 0));
-    if !above.is_air() && !(above.block() == known().water && fluid(above).kind == FluidKind::Water) {
+    if !above.is_air() && !(above.block() == known().water && fluid(above).is_source_of(FluidKind::Water)) {
         return false;
     }
     let mut found = 0;

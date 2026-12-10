@@ -97,7 +97,18 @@ fn block_test(value: &Json) -> Option<DiskTest> {
         }
         "minecraft:matching_block_tag" => Some(DiskTest::BlockTag { offset: at, tag: name(get(value, "tag").and_then(text)?) }),
         "minecraft:matching_blocks" => Some(DiskTest::Blocks { offset: at, blocks: ids(value, "blocks", BLOCKS)? }),
-        "minecraft:matching_fluids" => Some(DiskTest::Fluids { offset: at, fluids: ids(value, "fluids", "minecraft:fluid")? }),
+        "minecraft:matching_fluids" => {
+            let source = match get(value, "state").map(members) {
+                None => None,
+                Some([(key, wanted)]) if *key == "source" => Some(match text(wanted)? {
+                    "true" => true,
+                    "false" => false,
+                    _ => return None,
+                }),
+                Some(_) => return None,
+            };
+            Some(DiskTest::Fluids { offset: at, fluids: ids(value, "fluids", "minecraft:fluid")?, source })
+        }
         "minecraft:unobstructed" => Some(DiskTest::Unobstructed { offset: at }),
         _ => None,
     }

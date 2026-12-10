@@ -72,7 +72,7 @@ impl Level {
     }
 
     fn can_convert_to_source(&self, kind: FluidType) -> bool {
-        if kind.is_same(*WATER) { self.fluids.water_conversion } else { self.fluids.lava_conversion }
+        if kind == *WATER { self.fluids.water_conversion } else { self.fluids.lava_conversion }
     }
 
     pub fn fluid_tick_delay(&self, kind: FluidType) -> i32 {

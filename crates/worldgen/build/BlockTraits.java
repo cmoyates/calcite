@@ -22,13 +22,12 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.DoublePlantBlock;
 import net.minecraft.world.level.block.SupportType;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.material.FlowingFluid;
 import net.minecraft.world.level.material.FluidState;
+import net.minecraft.world.level.material.Fluids;
 
 public class BlockTraits {
     static final int SOLID = 1;
     static final int REPLACEABLE = 2;
-    static final int FALLING = 4;
     static final int LIQUID = 8;
     static final int OCCLUDES = 1 << 12;
     static final int CENTER = 1 << 18;
@@ -70,6 +69,18 @@ public class BlockTraits {
             }
         }
         return "-";
+    }
+
+    // FluidKind in src/feature/traits.rs: 0 empty, 1 flowing water, 2 water, 3 flowing lava, 4 lava. Vanilla 26.4 has
+    // one fluid type per liquid with source as state, so derive the kind from both.
+    static int fluidKind(FluidState fluid) {
+        if (fluid.is(Fluids.WATER)) {
+            return fluid.isSource() ? 2 : 1;
+        }
+        if (fluid.is(Fluids.LAVA)) {
+            return fluid.isSource() ? 4 : 3;
+        }
+        return 0;
     }
 
     public static void main(String[] args) throws Exception {
@@ -118,10 +129,7 @@ public class BlockTraits {
                 if ((int) igniteOdds.invoke(net.minecraft.world.level.block.Blocks.FIRE, state) > 0) {
                     flags |= FLAMMABLE;
                 }
-                if (fluid.hasProperty(FlowingFluid.FALLING) && fluid.getValue(FlowingFluid.FALLING)) {
-                    flags |= FALLING;
-                }
-                out.write("state " + Integer.toUnsignedString(flags) + " " + BuiltInRegistries.FLUID.getId(fluid.getType()) + " " + fluid.getAmount() + "\n");
+                out.write("state " + Integer.toUnsignedString(flags) + " " + fluidKind(fluid) + " " + fluid.getAmount() + "\n");
             }
         }
     }

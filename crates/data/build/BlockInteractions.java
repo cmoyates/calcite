@@ -279,10 +279,10 @@ public class BlockInteractions {
             return 0;
         }
         int bits = fluid.getAmount();
-        if (fluid.getType().isSame(Fluids.WATER)) {
+        if (fluid.is(Fluids.WATER)) {
             bits |= 16;
         }
-        if (fluid.getType().isSame(Fluids.LAVA)) {
+        if (fluid.is(Fluids.LAVA)) {
             bits |= 32;
         }
         if (fluid.isSource()) {

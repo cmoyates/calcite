@@ -138,7 +138,9 @@ impl DolphinView for MobCtx<'_> {
     }
 
     fn liquid_to_find(&self, block: [i32; 3]) -> bool {
-        FluidState::of(self.state_at(block)).is_in(DOLPHIN_TRIES_TO_FIND)
+        // 26.4 TryFindLiquidGoal: isSourceOfType.
+        let fluid = FluidState::of(self.state_at(block));
+        fluid.source && fluid.is_in(DOLPHIN_TRIES_TO_FIND)
     }
 
     fn blocks_jump(&self, block: [i32; 3]) -> bool {

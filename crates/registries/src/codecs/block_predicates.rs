@@ -37,7 +37,10 @@ pub static BLOCK_PREDICATE: Schema = Schema::Dispatch(Dispatch {
     cases: &[
         case("minecraft:matching_blocks", &Schema::Record(&[OFFSET, required("blocks", &Schema::HolderSet("minecraft:block"))])),
         case("minecraft:matching_block_tag", &Schema::Record(&[OFFSET, required("tag", &Schema::Identifier)])),
-        case("minecraft:matching_fluids", &Schema::Record(&[OFFSET, required("fluids", &Schema::HolderSet("minecraft:fluid"))])),
+        case(
+            "minecraft:matching_fluids",
+            &Schema::Record(&[OFFSET, required("fluids", &Schema::HolderSet("minecraft:fluid")), optional("state", &crate::codecs::predicates::STATE_PROPERTIES)]),
+        ),
         case("minecraft:matching_biomes", &Schema::Record(&[required("biomes", &Schema::HolderSet("minecraft:worldgen/biome"))])),
         case("minecraft:has_sturdy_face", &Schema::Record(&[OFFSET, required("direction", &DIRECTION)])),
         case("minecraft:solid", &Schema::Record(&[OFFSET])),

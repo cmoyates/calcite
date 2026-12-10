@@ -10,6 +10,7 @@ import java.util.Optional;
 import net.minecraft.SharedConstants;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.world.attribute.EnvironmentAttribute;
@@ -92,15 +93,15 @@ public class FluidRules {
         return BuiltInRegistries.FLUID.getId(fluid);
     }
 
-    static boolean falling(FluidState fluid) {
-        return fluid.hasProperty(FlowingFluid.FALLING) && fluid.getValue(FlowingFluid.FALLING);
+    static Item item(ResourceKey<Item> key) {
+        return BuiltInRegistries.ITEM.getValueOrThrow(key);
     }
 
     static Item pickupItem(Block block) throws ReflectiveOperationException {
         if (block instanceof LiquidBlock) {
             Field field = LiquidBlock.class.getDeclaredField("fluid");
             field.setAccessible(true);
-            return ((FlowingFluid) field.get(block)).getBucket();
+            return item(((FlowingFluid) field.get(block)).getBucket());
         }
         if (block instanceof PowderSnowBlock) {
             return Items.POWDER_SNOW_BUCKET;
@@ -117,12 +118,9 @@ public class FluidRules {
         StringBuilder fluidStates = new StringBuilder();
         for (int id = 0; id < BuiltInRegistries.FLUID.size(); id++) {
             Fluid fluid = BuiltInRegistries.FLUID.byId(id);
-            int source = -1;
-            int flowing = -1;
+            boolean flows = fluid instanceof FlowingFluid;
             int[] rules = new int[6];
-            if (fluid instanceof FlowingFluid flowingFluid) {
-                source = fluidId(flowingFluid.getSource());
-                flowing = fluidId(flowingFluid.getFlowing());
+            if (flows) {
                 rules = new int[] {
                     fluid.getTickDelay(slow), fluid.getTickDelay(fast),
                     call(fluid, "getSlopeFindDistance", slow), call(fluid, "getSlopeFindDistance", fast),
@@ -133,13 +131,12 @@ public class FluidRules {
                 fluids.append(',');
             }
             fluids.append("[\"").append(BuiltInRegistries.FLUID.getKey(fluid)).append('"')
-                .append(',').append(source).append(',').append(flowing);
+                .append(',').append(flows);
             for (int rule : rules) {
                 fluids.append(',').append(rule);
             }
-            fluids.append(',').append(BuiltInRegistries.ITEM.getId(fluid.getBucket()))
+            fluids.append(',').append(BuiltInRegistries.ITEM.getId(item(fluid.getBucket())))
                 .append(',').append(sound(fluid.getPickupSound()))
-                .append(',').append(fluid.defaultFluidState().isSource())
                 .append(',').append(Float.floatToRawIntBits(fluid.defaultFluidState().getExplosionResistance()))
                 .append(']');
             for (FluidState state : fluid.getStateDefinition().getPossibleStates()) {
@@ -147,7 +144,7 @@ public class FluidRules {
                     fluidStates.append(',');
                 }
                 fluidStates.append('[').append(id).append(',').append(state.getAmount())
-                    .append(',').append(falling(state))
+                    .append(',').append(state.isSource())
                     .append(',').append(Block.getId(state.createLegacyBlock())).append(']');
             }
         }
@@ -169,7 +166,7 @@ public class FluidRules {
                 states.append(',');
             }
             states.append('[').append(fluidId(fluid.getType())).append(',').append(fluid.getAmount())
-                .append(',').append(falling(fluid)).append(',').append(flags).append(']');
+                .append(',').append(fluid.isSource()).append(',').append(flags).append(']');
         }
         StringBuilder blocks = new StringBuilder();
         for (int id = 0; id < BuiltInRegistries.BLOCK.size(); id++) {
@@ -178,7 +175,7 @@ public class FluidRules {
             String canPlace = "";
             if (block instanceof LiquidBlockContainer) {
                 place = declaring(block, "placeLiquid", LevelAccessor.class, BlockPos.class, BlockState.class, FluidState.class);
-                canPlace = declaring(block, "canPlaceLiquid", LivingEntity.class, BlockGetter.class, BlockPos.class, BlockState.class, Fluid.class);
+                canPlace = declaring(block, "canPlaceLiquid", LivingEntity.class, BlockGetter.class, BlockPos.class, BlockState.class, FluidState.class);
             }
             String pickup = "";
             int pickupItem = -1;

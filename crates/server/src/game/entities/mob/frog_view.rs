@@ -48,6 +48,11 @@ impl ShoreView for MobCtx<'_> {
         FluidState::of(self.block_at(block)).is_in(tag)
     }
 
+    fn fluid_source_in_tag(&self, block: [i32; 3], tag: &str) -> bool {
+        let fluid = FluidState::of(self.block_at(block));
+        fluid.source && fluid.is_in(tag)
+    }
+
     fn block_in_tag(&self, block: [i32; 3], tag: &str) -> bool {
         self.block_at(block).is_in_tag(tag)
     }

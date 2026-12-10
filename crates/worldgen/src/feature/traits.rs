@@ -6,7 +6,6 @@ use crate::feature::survive::SurviveClass;
 
 const SOLID: u32 = 1;
 const REPLACEABLE: u32 = 2;
-const FALLING: u32 = 4;
 const LIQUID: u32 = 8;
 const OCCLUDES: u32 = 1 << 12;
 const CENTER: u32 = 1 << 18;
@@ -24,20 +23,20 @@ pub struct SurviveRule {
 
 include!(concat!(env!("OUT_DIR"), "/traits.rs"));
 
+/// In registry order: server/src/world/templates/placing.rs casts a kind to its fluid id.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FluidKind {
     Empty,
-    FlowingWater,
     Water,
-    FlowingLava,
     Lava,
 }
 
+/// Vanilla 26.4's fluid model: one type per liquid, with source and level as state. Falling is a full flowing state.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Fluid {
     pub kind: FluidKind,
     pub amount: u8,
-    pub falling: bool,
+    pub source: bool,
 }
 
 impl Fluid {
@@ -46,15 +45,24 @@ impl Fluid {
     }
 
     pub fn is_water(self) -> bool {
-        matches!(self.kind, FluidKind::Water | FluidKind::FlowingWater)
+        self.kind == FluidKind::Water
     }
 
     pub fn is_lava(self) -> bool {
-        matches!(self.kind, FluidKind::Lava | FluidKind::FlowingLava)
+        self.kind == FluidKind::Lava
     }
 
     pub fn is_source(self) -> bool {
-        matches!(self.kind, FluidKind::Water | FluidKind::Lava)
+        self.source
+    }
+
+    /// FluidState.isSourceOfType: what 26.3's `is(Fluids.WATER)` meant.
+    pub fn is_source_of(self, kind: FluidKind) -> bool {
+        self.source && self.kind == kind
+    }
+
+    pub fn is_falling(self) -> bool {
+        !self.source && self.amount == 8 && !self.is_empty()
     }
 }
 
@@ -96,18 +104,15 @@ pub fn occludes_face(state: BlockState, direction: Direction) -> bool {
 
 pub fn fluid(state: BlockState) -> Fluid {
     let traits = traits(state);
-    let kind = match traits >> 4 & 15 {
-        0 => FluidKind::Empty,
-        1 => FluidKind::FlowingWater,
-        2 => FluidKind::Water,
-        3 => FluidKind::FlowingLava,
-        _ => FluidKind::Lava,
+    // build/BlockTraits.java packs 0 empty, 1 flowing water, 2 water, 3 flowing lava, 4 lava.
+    let (kind, source) = match traits >> 4 & 15 {
+        0 => (FluidKind::Empty, false),
+        1 => (FluidKind::Water, false),
+        2 => (FluidKind::Water, true),
+        3 => (FluidKind::Lava, false),
+        _ => (FluidKind::Lava, true),
     };
-    Fluid {
-        kind,
-        amount: (traits >> 8) as u8,
-        falling: traits & FALLING != 0,
-    }
+    Fluid { kind, amount: (traits >> 8) as u8, source }
 }
 
 pub fn survive_rule(block: Block) -> &'static SurviveRule {

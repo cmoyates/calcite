@@ -2,7 +2,7 @@ use calcite_data::{Block, Direction};
 use calcite_registries::codecs::block_states::state;
 use calcite_registries::value::Value;
 
-use crate::feature::defs::{BlockId, BlockSet, PredicateDef, RuleTestDef, StateId, TagId};
+use crate::feature::defs::{BlockId, BlockSet, FluidProperty, FluidPropertyTest, PredicateDef, RuleTestDef, StateId, TagId};
 use crate::feature::traits::FluidKind;
 use crate::tables::leak;
 use crate::tables::materials::{anchor, biome_set};
@@ -57,9 +57,7 @@ pub fn offset(value: &Value) -> [i32; 3] {
 fn fluid(name: &str) -> FluidKind {
     match name {
         "minecraft:water" => FluidKind::Water,
-        "minecraft:flowing_water" => FluidKind::FlowingWater,
         "minecraft:lava" => FluidKind::Lava,
-        "minecraft:flowing_lava" => FluidKind::FlowingLava,
         _ => FluidKind::Empty,
     }
 }
@@ -81,7 +79,7 @@ pub fn predicate(value: &Value) -> PredicateDef {
     match kind {
         0 => PredicateDef::MatchingBlocks { offset: at(), blocks: block_set(body.at(1)) },
         1 => PredicateDef::MatchingBlockTag { offset: at(), tag: tag(body.at(1).text()) },
-        2 => PredicateDef::MatchingFluids { offset: at(), fluids: fluids(body.at(1)) },
+        2 => PredicateDef::MatchingFluids { offset: at(), fluids: fluids(body.at(1)), state: fluid_state_tests(body.field(2)) },
         3 => PredicateDef::MatchingBiomes(biome_set(body.at(0))),
         4 => PredicateDef::HasSturdyFace { offset: at(), direction: direction(body.at(1)) },
         5 => PredicateDef::Solid { offset: at() },
@@ -117,4 +115,43 @@ pub fn rule_test(value: &Value) -> RuleTestDef {
         8 => RuleTestDef::RandomBlock(block(body.at(0).text()), body.at(1).float()),
         _ => RuleTestDef::RandomState(state_id(body.at(0)), body.at(1).float()),
     }
+}
+
+fn fluid_state_tests(state: Option<&Value>) -> &'static [FluidPropertyTest] {
+    let Some(Value::Map(entries)) = state else {
+        return &[];
+    };
+    leak::slice(
+        entries
+            .iter()
+            .map(|(name, matcher)| {
+                let property = match name.text() {
+                    "source" => FluidProperty::Source,
+                    "level" => FluidProperty::Level,
+                    _ => FluidProperty::Never,
+                };
+                let parse = |text: &str| match property {
+                    FluidProperty::Source => match text {
+                        "false" => Some(0),
+                        "true" => Some(1),
+                        _ => None,
+                    },
+                    FluidProperty::Level => text.parse::<i32>().ok().filter(|level| (1..=8).contains(level)),
+                    FluidProperty::Never => None,
+                };
+                let never = FluidPropertyTest { property: FluidProperty::Never, min: None, max: None };
+                match matcher {
+                    Value::First(exact) => parse(exact.text()).map_or(never, |value| FluidPropertyTest { property, min: Some(value), max: Some(value) }),
+                    Value::Second(range) => {
+                        let bound = |index: usize| range.field(index).map(|bound| parse(bound.text()));
+                        match (bound(0), bound(1)) {
+                            (Some(None), _) | (_, Some(None)) => never,
+                            (min, max) => FluidPropertyTest { property, min: min.flatten(), max: max.flatten() },
+                        }
+                    }
+                    _ => never,
+                }
+            })
+            .collect(),
+    )
 }

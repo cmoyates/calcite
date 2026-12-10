@@ -15,8 +15,8 @@ const DOUBLE: &str = "double";
 static EXTINGUISH_FIRE: LazyLock<u32> = LazyLock::new(|| sound_event("minecraft:entity.generic.extinguish_fire"));
 static PLACE_IN_WATER: LazyLock<u32> = LazyLock::new(|| sound_event("minecraft:block.dried_ghast.place_in_water"));
 
-pub fn can_place_liquid(state: BlockState, fluid: FluidType, creative: bool) -> bool {
-    let takes_water = fluid == *WATER;
+pub fn can_place_liquid(state: BlockState, fluid: FluidState, creative: bool) -> bool {
+    let takes_water = fluid.is_source_of(*WATER);
     match state.block().liquid_container() {
         LiquidContainer::None | LiquidContainer::Refuses => false,
         LiquidContainer::Barrier => creative && takes_water,
@@ -35,7 +35,7 @@ impl Level {
             LiquidContainer::Slab => value(state, TYPE) != Some(DOUBLE),
             _ => true,
         };
-        if !accepts || is_true(state, WATERLOGGED) || fluid.kind() != *WATER {
+        if !accepts || is_true(state, WATERLOGGED) || !fluid.is_source_of(*WATER) {
             return false;
         }
         let waterlogged = with_bool(state, WATERLOGGED, true);

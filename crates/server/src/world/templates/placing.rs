@@ -133,9 +133,5 @@ fn fluid_state(fluid: Fluid) -> FluidState {
         return FluidState::EMPTY;
     }
     let kind = FluidType::from_id(fluid.kind as u32).expect("a fluid kind is a registered fluid");
-    if kind == kind.source() {
-        kind.source_state(fluid.falling)
-    } else {
-        kind.flowing_state(fluid.amount, fluid.falling)
-    }
+    if fluid.source { kind.source_state() } else { kind.flowing_state(fluid.amount) }
 }
