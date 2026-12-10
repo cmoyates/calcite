@@ -127,9 +127,12 @@ impl Server {
             .arg(jar)
             .arg("nogui")
             .current_dir(run)
+            // cargo's macOS library path crashes old JNA (libjnidispatch LOAD_ERROR truncation assert).
+            .env_remove("DYLD_FALLBACK_LIBRARY_PATH")
+            .env_remove("DYLD_LIBRARY_PATH")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::null())
+            .stderr(fs::File::create(run.join("stderr.log")).map_or(Stdio::null(), Stdio::from))
             .spawn()
             .expect("start the old server");
         let stdin = child.stdin.take().expect("piped stdin");

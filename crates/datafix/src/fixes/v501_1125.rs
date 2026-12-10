@@ -81,9 +81,13 @@ pub fn register(out: &mut Vec<(u32, FixFn)>) {
                 .filter(|block_entity| typed(input, Ty::BlockEntity, block_entity))
                 .and_then(|block_entity| get(block_entity, "Base"))
                 .filter(|base| is_number(base));
-            if let Some(base) = base {
-                let damage = (number_int(Some(base), 0) & 15) as i16;
-                set(banner, "Damage", Tag::Short(damage));
+            let Some(base) = base else { return };
+            let damage = (number_int(Some(base), 0) & 15) as i16;
+            set(banner, "Damage", Tag::Short(damage));
+            // 26.4 keeps the Base removal that 26.3 discarded, except on a pick-block "(+NBT" copy.
+            let picked = get(banner, "tag").and_then(|tag| get(tag, "display")).is_some_and(is_pick_marker);
+            if !picked && let Some(block_entity) = get_mut(banner, "tag").and_then(|tag| get_mut(tag, "BlockEntityTag")) {
+                remove(block_entity, "Base");
             }
         });
     }));
@@ -190,5 +194,15 @@ fn inject_beds(output: &'static crate::layout::Schema, chunk: &mut Tag) {
     }
     if let Some(Tag::List(block_entities)) = get_mut(level, "TileEntities") {
         block_entities.extend(beds);
+    }
+}
+
+/// ItemBannerColorFix's pick marker: a display holding only Lore ["(+NBT"].
+fn is_pick_marker(display: &Tag) -> bool {
+    match display {
+        Tag::Compound(display) => {
+            display.len() == 1 && matches!(display.get("Lore"), Some(Tag::List(lore)) if matches!(lore.as_slice(), [Tag::String(line)] if line == "(+NBT"))
+        }
+        _ => false,
     }
 }
