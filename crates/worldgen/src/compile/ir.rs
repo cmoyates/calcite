@@ -57,10 +57,9 @@ pub enum Ir {
         functions: Vec<IrId>,
     },
     BlendDensity(IrId),
-    Interpolated {
+    Upscale {
         input: IrId,
-        cell_xz: i32,
-        cell_y: i32,
+        axes: [crate::upscale::UpscaleAxis; 3],
     },
     Slice {
         axis: Axis,
@@ -164,14 +163,9 @@ impl Ir {
                 }
             }
             Ir::BlendDensity(input) => Ir::BlendDensity(map(*input)),
-            Ir::Interpolated {
-                input,
-                cell_xz,
-                cell_y,
-            } => Ir::Interpolated {
+            Ir::Upscale { input, axes } => Ir::Upscale {
                 input: map(*input),
-                cell_xz: *cell_xz,
-                cell_y: *cell_y,
+                axes: *axes,
             },
             Ir::Slice {
                 axis,

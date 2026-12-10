@@ -132,18 +132,11 @@ impl Compiler<'_> {
                 let input = self.lower(input);
                 self.program.push(Node::BlendDensity(input))
             }
-            Ir::Interpolated {
-                input,
-                cell_xz,
-                cell_y,
-            } => {
+            Ir::Upscale { input, axes } => {
                 let input = self.lower(input);
-                self.program.push(Node::Interpolated {
+                self.program.push(Node::Upscale {
                     input,
-                    cell_xz,
-                    cell_y,
-                    inverse_xz: 1.0 / cell_xz as f32,
-                    inverse_y: 1.0 / cell_y as f32,
+                    upscaler: Box::new(crate::upscale::Upscaler::new(axes)),
                 })
             }
             Ir::Slice {

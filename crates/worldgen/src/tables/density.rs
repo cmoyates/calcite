@@ -131,14 +131,16 @@ impl<'r> Density<'r> {
             },
             "cache" => Def::Cache(self.function(body.at(0))),
             "blend_density" => Def::BlendDensity(self.function(body.at(0))),
-            // 26.4 upscale replaced interpolated; linear on every axis with square cells is the old trilinear interpolation.
-            "upscale" => {
-                let [x, y, z] = [1, 2, 3].map(|axis| (body.at(axis).at(0).text(), body.at(axis).at(1).int()));
-                if [x, y, z].iter().any(|(mode, _)| *mode != LINEAR_UPSCALE) || x.1 != z.1 {
-                    panic!("Calcite has not ported upscale with modes {x:?} {y:?} {z:?} yet");
-                }
-                Def::Interpolated { input: self.function(body.at(0)), cell_xz: x.1, cell_y: y.1 }
-            }
+            "upscale" => Def::Upscale {
+                input: self.function(body.at(0)),
+                axes: [1, 2, 3].map(|axis| {
+                    let mode = body.at(axis).at(0).text();
+                    crate::upscale::UpscaleAxis {
+                        mode: crate::upscale::UpscaleMode::from_name(mode).unwrap_or_else(|| panic!("unknown upscale mode {mode}")),
+                        cell: body.at(axis).at(1).int(),
+                    }
+                }),
+            },
             "domain_warp" => panic!("Calcite has not ported the domain_warp density function yet"),
             "slice" => Def::Slice { axis: axis(body.at(0)), coordinate: body.at(1).int(), input: self.function(body.at(2)) },
             "find_top_surface" => Def::FindTopSurface {
@@ -178,7 +180,6 @@ impl<'r> Density<'r> {
 }
 
 
-const LINEAR_UPSCALE: &str = "interpolate_linear";
 
 /// 26.4 GradientFunction.Coordinate: absolute coordinates only, vanilla's data never anchors one.
 fn gradient_coordinate(value: &Value) -> i32 {

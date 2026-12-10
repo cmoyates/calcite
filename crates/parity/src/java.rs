@@ -160,7 +160,7 @@ impl Helper<'_> {
 
     fn launch(&self, vanilla: &Vanilla) -> Vec<String> {
         let source = self.source;
-        let classes = classes(vanilla, &self.folder(), &self.package());
+        let classes = classes(vanilla, &self.folder(), &self.package(), &stem(Path::new(source)));
         let classpath = env::join_paths([classes].into_iter().chain(vanilla.classpath())).expect("classpath entries contain a separator");
         let mut child = Command::new(vanilla.java())
             .arg("-cp")
@@ -192,9 +192,9 @@ impl Helper<'_> {
     }
 }
 
-fn classes(vanilla: &Vanilla, folder: &Path, package: &str) -> PathBuf {
+fn classes(vanilla: &Vanilla, folder: &Path, package: &str, main: &str) -> PathBuf {
     static COMPILING: Mutex<()> = Mutex::new(());
-    let sources = folder_sources(folder);
+    let sources = needed_sources(folder_sources(folder), main);
     let key = sources.iter().fold(toolchain(vanilla), |key, source| part_hash(part_hash(key, file_name(source).as_bytes()), &read(source)));
     let built = shelf::shelf(vanilla, JAVA_SHELF).join(CLASSES).join(format!("{package}-{}-{key:016x}", file_name(folder)));
     let _compiling = COMPILING.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
@@ -226,6 +226,29 @@ fn classes(vanilla: &Vanilla, folder: &Path, package: &str) -> PathBuf {
         remove(&building);
     }
     built
+}
+
+/// The main source and every folder source it names, transitively: one harness that no longer compiles against a
+/// new vanilla does not stop the others.
+fn needed_sources(sources: Vec<PathBuf>, main: &str) -> Vec<PathBuf> {
+    let mut needed = vec![main.to_owned()];
+    let mut index = 0;
+    while index < needed.len() {
+        let Some(source) = sources.iter().find(|source| stem(source) == needed[index]) else {
+            index += 1;
+            continue;
+        };
+        let text = String::from_utf8_lossy(&read(source)).into_owned();
+        for other in &sources {
+            let name = stem(other);
+            if !needed.contains(&name) && text.contains(name.as_str()) {
+                needed.push(name);
+            }
+        }
+        index += 1;
+    }
+    let chosen: Vec<PathBuf> = sources.into_iter().filter(|source| needed.contains(&stem(source))).collect();
+    chosen
 }
 
 fn folder_sources(folder: &Path) -> Vec<PathBuf> {

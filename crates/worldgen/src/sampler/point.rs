@@ -210,12 +210,7 @@ impl Program {
                     None => value,
                 }
             }
-            Node::Interpolated {
-                input,
-                cell_xz,
-                cell_y,
-                ..
-            } => self.sample_interpolated(ctx, *input, [*cell_xz, *cell_y], x, y, z),
+            Node::Upscale { input, upscaler } => self.sample_upscaled(ctx, *input, upscaler, x, y, z),
             Node::SliceX(input, slice) => self.sample(ctx, *input, *slice, y, z),
             Node::SliceY(input, slice) => self.sample(ctx, *input, x, *slice, z),
             Node::SliceZ(input, slice) => self.sample(ctx, *input, x, y, *slice),

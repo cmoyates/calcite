@@ -144,10 +144,10 @@ pub enum Def {
     },
     Cache(DefId),
     BlendDensity(DefId),
-    Interpolated {
+    /// 26.4 upscale, axes x, y, z.
+    Upscale {
         input: DefId,
-        cell_xz: i32,
-        cell_y: i32,
+        axes: [crate::upscale::UpscaleAxis; 3],
     },
     Slice {
         axis: Axis,

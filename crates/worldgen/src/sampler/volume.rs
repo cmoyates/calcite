@@ -2,7 +2,6 @@ use crate::context::SamplerContext;
 use crate::definition::Axis;
 use crate::mth::clamp;
 use crate::noise::VolumePoints;
-use crate::sampler::interpolated::Cells;
 use crate::sampler::islands::island_density;
 use crate::sampler::point::{leaky_relu, squeeze};
 use crate::sampler::{Node, NodeId, Program};
@@ -208,21 +207,7 @@ impl Program {
                     }
                 }
             }
-            Node::Interpolated {
-                input,
-                cell_xz,
-                cell_y,
-                inverse_xz,
-                inverse_y,
-            } => {
-                let cells = Cells {
-                    xz: *cell_xz,
-                    y: *cell_y,
-                    inverse_xz: *inverse_xz,
-                    inverse_y: *inverse_y,
-                };
-                self.interpolated_volume(ctx, *input, &cells, out, volume);
-            }
+            Node::Upscale { input, upscaler } => self.upscaled_volume(ctx, *input, upscaler, out, volume),
             Node::SliceX(input, slice) => self.slice_x(ctx, *input, *slice, out, volume),
             Node::SliceY(input, slice) => self.slice_y(ctx, *input, *slice, out, volume),
             Node::SliceZ(input, slice) => self.slice_z(ctx, *input, *slice, out, volume),

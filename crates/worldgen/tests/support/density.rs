@@ -193,5 +193,14 @@ pub fn compare(vanilla: &[String], ours: &[String]) {
 ours:    {actual}");
     }
     println!("{} of {} lines differ", differing.len(), vanilla.len());
+    // Which outputs differ: each line's words up to its coordinates.
+    let mut kinds: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
+    for (expected, _) in &differing {
+        let kind: Vec<&str> = expected.split(' ').take_while(|word| !word.contains(',') && !word.contains('=')).collect();
+        *kinds.entry(kind.join(" ")).or_default() += 1;
+    }
+    for (kind, count) in &kinds {
+        println!("differs {count}: {kind}");
+    }
     compare_lines(vanilla, ours);
 }

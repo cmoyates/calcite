@@ -82,9 +82,13 @@ impl Compiler<'_> {
             Ir::IntervalSelect { functions, .. } => {
                 Interval::encapsulating(functions.iter().map(|function| range(*function)))
             }
-            Ir::BlendDensity(input)
-            | Ir::Interpolated { input, .. }
-            | Ir::Slice { input, .. } => range(*input),
+            Ir::BlendDensity(input) | Ir::Slice { input, .. } => range(*input),
+            Ir::Upscale { input, axes } => {
+                let [x, y, z] = *axes;
+                let range = crate::upscale::modify_range(range(*input), z);
+                let range = crate::upscale::modify_range(range, x);
+                crate::upscale::modify_range(range, y)
+            }
             Ir::FindTopSurface {
                 upper_bound,
                 lower_bound,
@@ -134,7 +138,7 @@ impl Compiler<'_> {
             Ir::Unary(_, input)
             | Ir::Clamp { input, .. }
             | Ir::BlendDensity(input)
-            | Ir::Interpolated { input, .. } => axes(*input),
+            | Ir::Upscale { input, .. } => axes(*input),
             Ir::Binary(_, left, right) | Ir::Pow(left, right) | Ir::Round { input: left, multiple: right, .. } => axes(*left) | axes(*right),
             Ir::Lerp(children) => children.iter().fold(0, |all, child| all | axes(*child)),
             Ir::RangeChoice {

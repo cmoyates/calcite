@@ -1,5 +1,5 @@
 mod combine;
-mod interpolated;
+mod upscaled;
 mod islands;
 mod ops;
 mod point;
@@ -98,12 +98,9 @@ pub enum Node {
         input: NodeId,
     },
     BlendDensity(NodeId),
-    Interpolated {
+    Upscale {
         input: NodeId,
-        cell_xz: i32,
-        cell_y: i32,
-        inverse_xz: f32,
-        inverse_y: f32,
+        upscaler: Box<crate::upscale::Upscaler>,
     },
     SliceX(NodeId, i32),
     SliceY(NodeId, i32),
@@ -250,7 +247,7 @@ impl Program {
             Node::External(..)
             | Node::Cache { .. }
             | Node::BlendDensity(_)
-            | Node::Interpolated { .. }
+            | Node::Upscale { .. }
             | Node::SliceX(..)
             | Node::SliceY(..)
             | Node::SliceZ(..)

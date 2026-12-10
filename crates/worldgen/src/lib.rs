@@ -33,6 +33,7 @@ pub mod temperature;
 pub mod template;
 pub mod ticks;
 pub mod terrain;
+pub mod upscale;
 pub mod volume;
 
 pub use base_column::NoiseColumn;

@@ -113,14 +113,9 @@ impl Compiler<'_> {
                 }
             }
             Def::BlendDensity(input) => Ir::BlendDensity(self.inline(*input)),
-            Def::Interpolated {
-                input,
-                cell_xz,
-                cell_y,
-            } => Ir::Interpolated {
+            Def::Upscale { input, axes } => Ir::Upscale {
                 input: self.inline(*input),
-                cell_xz: *cell_xz,
-                cell_y: *cell_y,
+                axes: *axes,
             },
             Def::Slice {
                 axis,
