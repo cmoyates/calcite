@@ -148,7 +148,7 @@ impl PlayListener {
                 self.signal(Signal::DropResources(Box::new(BlockDrop { state: adjusted, pos, tool, block_entity, breaker: miner })));
             }
             match rule {
-                PlayerDestroyRule::Ice if melts => self.signal(Signal::MeltBrokenIce(pos)),
+                PlayerDestroyRule::Ice if melts => self.signal(Signal::MeltBrokenIce(pos, adjusted)),
                 PlayerDestroyRule::TurtleEgg => self.signal(Signal::CrackEgg(pos, Some(adjusted))),
                 _ => {}
             }

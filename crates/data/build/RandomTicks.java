@@ -194,7 +194,7 @@ public class RandomTicks {
                 numbers.add((Integer) length.invoke(block));
                 name = "speleothem";
             } else if (block instanceof IceBlock) {
-                numbers.add(Block.BLOCK_STATE_REGISTRY.getId(IceBlock.meltsInto()));
+                numbers.add(Block.BLOCK_STATE_REGISTRY.getId(((IceBlock) block).meltsInto()));
             }
             if (id > 0) {
                 blocks.append(',');

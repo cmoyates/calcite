@@ -103,7 +103,7 @@ pub enum Signal {
     CatalystKill(crate::world::game_events::CatalystKill),
     Trample(crate::game::fall_blocks::Trampled),
     CrackEgg(Pos, Option<calcite_data::BlockState>),
-    MeltBrokenIce(Pos),
+    MeltBrokenIce(Pos, calcite_data::BlockState),
     Geyser(crate::world::potent_sulfur::Geyser),
     Bell(crate::world::bell::BellCall),
     PushUp(Box<calcite_physics::VoxelShape>),

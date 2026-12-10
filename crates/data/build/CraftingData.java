@@ -5,10 +5,12 @@ import java.nio.file.Path;
 import net.minecraft.SharedConstants;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.Bootstrap;
+import net.minecraft.util.CommonColors;
 import net.minecraft.world.item.BannerItem;
 import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStackTemplate;
+import net.minecraft.world.item.component.FireworkExplosion;
 
 public class CraftingData {
     public static void main(String[] args) throws Exception {
@@ -30,8 +32,9 @@ public class CraftingData {
         JsonArray dyes = new JsonArray();
         JsonArray fireworks = new JsonArray();
         for (int id = 0; id < DyeColor.values().length; id++) {
-            dyes.add(DyeColor.byId(id).getTextureDiffuseColor());
-            fireworks.add(DyeColor.byId(id).getFireworkColor());
+            // 26.4 moved dye colors off DyeColor: texture tints to CommonColors, firework tints to FireworkExplosion.
+            dyes.add(CommonColors.TEXTURE_TINT_COLORS.pick(DyeColor.byId(id)));
+            fireworks.add(FireworkExplosion.defaultFireworkTint(DyeColor.byId(id)));
         }
         JsonArray banners = new JsonArray();
         for (Item item : BuiltInRegistries.ITEM) {

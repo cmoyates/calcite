@@ -1,4 +1,4 @@
-use calcite_data::{BedBehavior, BedRule, EnvValue, TriState, biome_attributes, env_ids, environment_attributes};
+use calcite_data::{BedBehavior, BedRule, EnvValue, TriState, biome_attributes, env_ids};
 use calcite_worldgen::biome_manager::remembered_zoomed_quart;
 
 use super::super::Level;
@@ -17,7 +17,8 @@ fn floored(pos: [f64; 3]) -> [i32; 3] {
 
 pub fn biome_layer(attribute: usize, base: EnvValue, pos: [f64; 3], biomes: &dyn AttributeBiomes) -> EnvValue {
     let block = floored(pos);
-    let quart = if environment_attributes()[attribute].full_resolution { remembered_zoomed_quart(block, biomes.biome_seed()) } else { block.map(|value| value >> 2) };
+    // Since 26.4 every attribute reads the block's biome, which chunks store per block from the same zoom.
+    let quart = remembered_zoomed_quart(block, biomes.biome_seed());
     let Some(biome) = biomes.attribute_noise_biome(quart) else {
         return base;
     };

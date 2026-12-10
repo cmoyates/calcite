@@ -182,8 +182,8 @@ impl Game {
                     let state = broken.unwrap_or_else(|| self.shared.world.levels[level].block(pos));
                     self.crack_turtle_egg(level, pos, state);
                 }
-                Signal::MeltBrokenIce(pos) => {
-                    self.shared.world.levels[level].melt_broken_ice(pos);
+                Signal::MeltBrokenIce(pos, broken) => {
+                    self.shared.world.levels[level].melt_broken_ice(pos, broken);
                     self.send_level_events(level);
                 }
                 Signal::Respond(pos, state, warning) => self.shrieker_respond(level, pos, state, warning),
