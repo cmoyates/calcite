@@ -122,6 +122,11 @@ pub fn state_for_placement(level: &Level, block: Block, context: &PlaceContext) 
         PlaceRule::Tripwire => redstone::tripwire(level, default, context),
         PlaceRule::Scaffolding => scaffolding_state(level, default, context),
         PlaceRule::Speleothem => return Ok(natural::speleothem(level, default, context)),
+        PlaceRule::Icicle => return Ok(natural::icicle(level, default, context)),
+        PlaceRule::Jukebox => {
+            let playlist = calcite_worldgen::feature::shape::in_playlist_mode(level, context.pos());
+            crate::world::interaction::with_bool(default, calcite_worldgen::feature::shape::PLAYLIST_MODE, playlist)
+        }
         PlaceRule::ChorusPlant => natural::chorus_plant(level, context),
         PlaceRule::PaleMossCarpet => natural::pale_moss_carpet(level, default, context),
         PlaceRule::DirtPath => natural::dirt_path(level, default, context)?,

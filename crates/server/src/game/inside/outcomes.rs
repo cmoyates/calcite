@@ -52,6 +52,10 @@ impl Game {
                 self.send_level_events(level);
             }
             Outcome::StampEgg(pos) => self.stamp_turtle_egg(level, pos),
+            Outcome::CrackBrittleIce(pos) => {
+                self.shared.world.levels[level].brittle_ice_stepped_on(pos);
+                self.send_level_events(level);
+            }
             Outcome::SensorStep(pos, position, source) => {
                 let source = self.online_source(source);
                 self.shared.world.levels[level].step_on_sensor(pos, position, source);

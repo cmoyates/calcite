@@ -11,6 +11,7 @@ pub mod login;
 mod plain;
 mod profile;
 pub mod play;
+pub mod session;
 mod reader;
 pub mod status;
 mod writer;

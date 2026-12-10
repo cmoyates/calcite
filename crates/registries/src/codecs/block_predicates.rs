@@ -7,7 +7,7 @@ use super::block_states::BLOCK_STATE;
 use super::positions::{DIRECTION, OFFSET_16, VEC3I, VERTICAL_ANCHOR, ZERO};
 use crate::decode::{Decoding, record};
 use crate::encode::encode;
-use crate::schema::{Custom, Dispatch, Field, Kinds, Schema, case, defaulted, list, required};
+use crate::schema::{Custom, Dispatch, Field, Kinds, Schema, case, defaulted, list, optional, required};
 use crate::value::Value;
 
 pub const MATCHING_BLOCKS: u16 = 0;

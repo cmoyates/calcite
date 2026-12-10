@@ -100,7 +100,9 @@ fn sculk_charge<L: SculkLevel>(level: &mut L, random: &mut L::Random, cursor: &C
             let growth = offset(position, 0, 1, 0);
             let state = growth_state(level, growth, random, config);
             level.set_block(random, growth, state, UPDATE_ALL);
-            level.play_sound(position, state.place_sound().event);
+            if let Some(event) = state.place_sound().event {
+                level.play_sound(position, event);
+            }
         }
         return 0.max(charge - config.growth_spawn_cost);
     }

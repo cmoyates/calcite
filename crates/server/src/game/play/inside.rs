@@ -2,6 +2,7 @@ use crate::outbox::Outbox;
 use std::sync::LazyLock;
 
 use calcite_data::damage_type_ids::FREEZE;
+use calcite_data::effect_ids::FREEZING;
 use calcite_data::game_rule_ids::MOB_GRIEFING;
 use calcite_data::{entity_type_id, entry_id, tags};
 use calcite_items::EquipmentSlot;
@@ -30,10 +31,10 @@ const FREEZE_IMMUNE_WEARABLES: &str = "minecraft:freeze_immune_wearables";
 const FREEZE_IMMUNE_TYPES: &str = "minecraft:freeze_immune_entity_types";
 const LEATHER_BOOTS: &str = "minecraft:leather_boots";
 const FIRE_IMMUNE_TICKS: i32 = 20;
-const LEGACY_OFFSET: f32 = 0.2;
 const FREEZE_PERIOD: u32 = 40;
 const TICKS_TO_FREEZE: i32 = 140;
 const FREEZE_DAMAGE: f32 = 1.0;
+const FREEZING_EFFECT_DAMAGE: f32 = 1.5;
 const ARMOR: [EquipmentSlot; 4] = [EquipmentSlot::Feet, EquipmentSlot::Legs, EquipmentSlot::Chest, EquipmentSlot::Head];
 
 pub(super) static PLAYER: LazyLock<usize> = LazyLock::new(|| entity_type_id(PLAYER_TYPE).expect("vanilla has players"));
@@ -113,17 +114,24 @@ impl PlayListener {
         }
     }
 
+    /// The freezing step of LivingEntity.aiStep (26.4): the Freezing effect keeps the player from thawing and hurts more.
     pub(super) fn tick_freezing(&mut self, arena: &mut Arena) {
-        if !self.timers.in_powder_snow || !self.can_freeze() {
+        let freezing_effect = self.effects.has(FREEZING);
+        if !self.can_freeze() || !self.timers.in_powder_snow && !freezing_effect {
             self.timers.thaw(&mut self.entity_data);
         }
-        let shared = arena.shared;
-        let place = Place { world: &shared.world, level: self.level, size: self.dimensions(shared) };
-        let on = self.movement.body.on_pos_below(&place, LEGACY_OFFSET);
-        let standing = !shared.world.block_state(self.level, on).is_air();
-        update_frost_slowdown(&mut self.attributes, standing, self.entity_data.ticks_frozen());
+        update_frost_slowdown(&mut self.attributes, self.entity_data.ticks_frozen());
         if self.timers.age.is_multiple_of(FREEZE_PERIOD) && self.entity_data.ticks_frozen() >= TICKS_TO_FREEZE && self.can_freeze() {
-            self.hurt(&DamageSource::of(FREEZE.get()), FREEZE_DAMAGE, arena);
+            let damage = if freezing_effect { FREEZING_EFFECT_DAMAGE } else { FREEZE_DAMAGE };
+            self.hurt(&DamageSource::of(FREEZE.get()), damage, arena);
+        }
+    }
+
+    /// Entity.freezeForTicks (26.4).
+    pub(super) fn freeze_for_ticks(&mut self, ticks: i32) {
+        if self.can_freeze() {
+            let frozen = TICKS_TO_FREEZE.min(self.entity_data.ticks_frozen() + ticks);
+            self.entity_data.set_ticks_frozen(frozen);
         }
     }
 

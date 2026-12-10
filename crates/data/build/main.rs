@@ -118,7 +118,7 @@ fn generate(manifest_dir: &Path, root: &Path, vanilla: &Vanilla, out_dir: &Path)
     let steps: Vec<Step> = vec![
         Box::new(|out| physics::generate(state_count, out)),
         Box::new(|out| block_rules::generate(state_count, out)),
-        Box::new(|out| interactions::generate(state_count, out)),
+        Box::new(|out| interactions::generate(state_count, &reports, out)),
         Box::new(|out| redstone::generate(state_count, out)),
         Box::new(|out| random_ticks::generate(state_count, out)),
         Box::new(|out| game_events::generate(out)),

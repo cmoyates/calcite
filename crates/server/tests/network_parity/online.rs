@@ -2,7 +2,6 @@ use std::net::SocketAddr;
 
 use calcite_bot::Client;
 use calcite_bot::encryption;
-use calcite_protocol::crypto::server_hash;
 use calcite_protocol::login;
 
 use super::login::{Scenario, compare_scenarios, hello};
@@ -11,8 +10,10 @@ use super::services::{CROWDED, GARBLED, GHOST, MISFILED, MockServices, NAMELESS,
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum KeyAnswer {
     Valid,
-    WrongChallenge,
-    ShortSecret,
+    /// 26.4: the integrity digest does not match the exchange.
+    WrongSignature,
+    /// 26.4: a public key that is not an X.509 X25519 key.
+    ForeignKey,
     Twice,
 }
 
@@ -50,8 +51,8 @@ fn scenarios() -> Vec<Scenario> {
         answered("profile without id", NAMELESS, KeyAnswer::Valid),
         answered("profile id with a bad digit", MISFILED, KeyAnswer::Valid),
         answered("profile id one digit too long", CROWDED, KeyAnswer::Valid),
-        answered("wrong challenge", "Fumbler", KeyAnswer::WrongChallenge),
-        answered("short secret", "Shorty", KeyAnswer::ShortSecret),
+        answered("wrong signature", "Fumbler", KeyAnswer::WrongSignature),
+        answered("foreign key", "Shorty", KeyAnswer::ForeignKey),
         answered("key twice", TWICE, KeyAnswer::Twice),
         Scenario::new("hello twice before the key", vec![hello("Echo"), hello("Echo")]),
         Scenario::new(
@@ -62,36 +63,35 @@ fn scenarios() -> Vec<Scenario> {
 }
 
 pub fn answer(client: &mut Client, packet: &[u8], key: Option<Key>, services: Option<&MockServices>) -> String {
-    let request = login::read_encryption_request(packet).expect("vanilla's encryption request");
+    let request = login::read_key_request(packet).expect("vanilla's key request");
     let shown = format!(
-        "encryption request id {:?} key {} bytes challenge {} bytes authenticate {}",
+        "key request id {:?} key {} bytes authenticate {}",
         request.server_id,
         request.public_key.len(),
-        request.challenge.len(),
         request.authenticate
     );
     let (Some(key), Some(services)) = (key, services) else {
         return shown;
     };
-    let secret = encryption::new_secret();
-    let (secret, challenge) = match key.answer {
+    let answer = encryption::answer(&request, key.account).expect("the server key is X25519");
+    let packet = match key.answer {
         KeyAnswer::Valid | KeyAnswer::Twice => {
-            services.expect_join(key.account, &server_hash(&secret, &request.public_key));
-            (secret, request.challenge.clone())
+            services.expect_join(key.account, &answer.server_id);
+            answer.packet
         }
-        KeyAnswer::WrongChallenge => (secret, request.challenge.iter().map(|byte| !byte).collect()),
-        KeyAnswer::ShortSecret => (secret[1..].to_vec(), request.challenge.clone()),
+        KeyAnswer::WrongSignature => {
+            let flipped: Vec<u8> = answer.signature.iter().map(|byte| !byte).collect();
+            login::key(&answer.public_key, &flipped)
+        }
+        KeyAnswer::ForeignKey => login::key(&answer.public_key[1..], &answer.signature),
     };
-    let answer = encryption::answer(&request, secret, &challenge).expect("the server key encrypts");
-    let mut sent = vec![answer.packet];
+    let mut sent = vec![packet];
     if key.answer == KeyAnswer::Twice {
-        sent.push(login::key(&[], &[]));
+        sent.push(login::key(&[], &[0; calcite_protocol::session::INTEGRITY_DIGEST_BYTES]));
     }
     client.send_together(&sent).expect("key sent");
     if matches!(key.answer, KeyAnswer::Valid | KeyAnswer::Twice) {
-        client
-            .enable_encryption(&answer.secret)
-            .expect("valid secrets are 16 bytes");
+        client.expect_encryption(answer.cipher);
     }
     shown
 }

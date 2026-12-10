@@ -240,7 +240,9 @@ impl Body {
 
     fn muffled_step(&mut self, state: BlockState) {
         let muffled = state.sound_type();
-        self.play_step(muffled.step_sound, muffled.volume * MUFFLED_VOLUME, muffled.pitch * MUFFLED_PITCH);
+        if let Some(step_sound) = muffled.step_sound {
+            self.play_step(step_sound, muffled.volume * MUFFLED_VOLUME, muffled.pitch * MUFFLED_PITCH);
+        }
     }
 
     fn swim_sound(&mut self) {
@@ -256,11 +258,9 @@ impl Body {
 
     fn block_step_sound(&mut self, state: BlockState) {
         let sound_type = state.sound_type();
-        self.play_step(
-            sound_type.step_sound,
-            sound_type.volume * STEP_VOLUME,
-            sound_type.pitch,
-        );
+        if let Some(step_sound) = sound_type.step_sound {
+            self.play_step(step_sound, sound_type.volume * STEP_VOLUME, sound_type.pitch);
+        }
     }
 
     pub fn chime(&mut self, tick_count: i32, position: [f64; 3], draw: impl FnOnce() -> f32) -> Option<Footstep> {

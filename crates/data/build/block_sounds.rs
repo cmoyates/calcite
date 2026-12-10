@@ -25,15 +25,17 @@ pub fn generate(
     let types: Vec<String> = kinds
         .iter()
         .map(|kind| {
-            let fields: Vec<u64> = kind
+            let fields: Vec<i64> = kind
                 .as_array()
                 .expect("a sound type is a list")
                 .iter()
-                .map(|field| field.as_u64().expect("sound type fields are numbers"))
+                .map(|field| field.as_i64().expect("sound type fields are numbers"))
                 .collect();
             let [step, volume, pitch, _] = fields[..] else {
                 panic!("a sound type is [step sound, volume, pitch, wooden]");
             };
+            // -1: the sound set has no step sound.
+            let step = if step < 0 { "None".to_owned() } else { format!("Some({step})") };
             format!("({step},f32::from_bits({volume:#x}),f32::from_bits({pitch:#x}))")
         })
         .collect();
@@ -65,7 +67,7 @@ pub fn generate(
     );
     writeln!(
         out,
-        "pub static SOUND_TYPES: [(u32, f32, f32); {}] = [{}];",
+        "pub static SOUND_TYPES: [(Option<u32>, f32, f32); {}] = [{}];",
         types.len(),
         types.join(",")
     )

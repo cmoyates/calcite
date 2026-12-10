@@ -114,6 +114,7 @@ fn tick_once(entity: &mut Entity, level: &Level, targets: &[Aabb], label: &str, 
                 }
             }
             Impact::Event(event) => out.push(format!("{label} entity_event {event}")),
+            Impact::Sound { sound, .. } => out.push(format!("{label} sound {sound}")),
             Impact::LevelEvent { event, pos: [x, y, z], data } => out.push(format!("{label} event {event} {x},{y},{z}={data}")),
             Impact::Experience { at, toward, mut amount } => {
                 let kind = entity_type_id(EXPERIENCE_ORB).expect("vanilla has experience orbs");

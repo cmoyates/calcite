@@ -61,7 +61,7 @@ pub enum SurviveClass {
     FarmlandBlock,
     FaceAttachedHorizontalDirectionalBlock,
     LanternBlock,
-    AmethystClusterBlock,
+    AbstractCrystalClusterBlock,
     TripWireHookBlock,
     CakeBlock,
     CandleCakeBlock,
@@ -261,7 +261,7 @@ pub fn can_survive<L: LevelReader + ?Sized>(state: BlockState, level: &L, positi
             let toward = lantern_connected(state).opposite();
             can_support_center(level, toward.relative(position), toward.opposite())
         }
-        SurviveClass::AmethystClusterBlock => sturdy_toward(level, position, facing(state).opposite()),
+        SurviveClass::AbstractCrystalClusterBlock => sturdy_toward(level, position, facing(state).opposite()),
         SurviveClass::TripWireHookBlock => facing(state).is_horizontal() && sturdy_toward(level, position, facing(state).opposite()),
         SurviveClass::CakeBlock | SurviveClass::CandleCakeBlock => is_solid(level.block(below(position))),
         SurviveClass::CeilingHangingSignBlock => sturdy(level, above(position), Direction::Down, SupportType::Center),

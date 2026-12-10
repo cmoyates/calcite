@@ -32,6 +32,16 @@ pub fn has_record(state: BlockState) -> bool {
 }
 
 impl Level {
+    /// JukeboxBlock.neighborChanged (26.4): keeps playlist_mode in step with the chest above.
+    /// The playlist itself (playing discs from that chest) and the jukebox menu are #20.
+    pub(in crate::world) fn jukebox_neighbor_changed(&mut self, state: BlockState, pos: Pos) {
+        let playlist = calcite_worldgen::feature::shape::in_playlist_mode(self, pos);
+        let updated = with_bool(state, calcite_worldgen::feature::shape::PLAYLIST_MODE, playlist);
+        if updated != state {
+            self.set_block(pos, updated, UPDATE_CLIENTS);
+        }
+    }
+
     fn jukebox(&self, pos: Pos) -> Option<&Jukebox> {
         match &self.block_entity(pos)?.data {
             Data::Jukebox(jukebox) => Some(jukebox),

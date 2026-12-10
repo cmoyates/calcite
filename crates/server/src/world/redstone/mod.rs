@@ -211,6 +211,7 @@ impl Level {
             RedstoneRule::CommandBlock => self.command_block_neighbor_changed(state, pos),
             RedstoneRule::StructureBlock => self.structure_block_neighbor_changed(pos),
             RedstoneRule::Tnt => self.prime_powered_tnt(pos),
+            RedstoneRule::Jukebox => self.jukebox_neighbor_changed(state, pos),
             _ => {}
         }
     }

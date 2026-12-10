@@ -62,6 +62,8 @@ pub enum Command {
     Skip(&'static str, Option<Vec<u8>>),
     SendShared(Arc<SharedPacket>),
     Compress(i32),
+    /// 26.4: the session service verified this profile; the client must now apply encryption.
+    ApplyEncryption(Box<Profile>),
     FinishLogin(Vec<u8>),
     Disconnect(Component),
     Reserved(oneshot::Receiver<Vec<Vec<u8>>>),

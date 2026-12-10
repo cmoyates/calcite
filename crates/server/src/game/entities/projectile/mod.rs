@@ -65,6 +65,8 @@ const END_CRYSTAL: &str = "minecraft:end_crystal";
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Throwable {
     Snowball,
+    /// 26.4 IceBall: a snowball whose damage grows with its speed.
+    IceBall,
     Egg,
     EnderPearl,
     ExperienceBottle,
@@ -81,8 +83,9 @@ pub enum Throwable {
     ShulkerBullet,
 }
 
-const THROWABLES: [(Throwable, &str); 15] = [
+const THROWABLES: [(Throwable, &str); 16] = [
     (Throwable::Snowball, "minecraft:snowball"),
+    (Throwable::IceBall, "minecraft:ice_ball"),
     (Throwable::Egg, "minecraft:egg"),
     (Throwable::EnderPearl, "minecraft:ender_pearl"),
     (Throwable::ExperienceBottle, "minecraft:experience_bottle"),
@@ -120,7 +123,7 @@ impl Throwable {
             | Throwable::LargeFireball
             | Throwable::DragonFireball
             | Throwable::WitherSkull => 0.0,
-            Throwable::Snowball | Throwable::Egg | Throwable::EnderPearl => GRAVITY,
+            Throwable::Snowball | Throwable::IceBall | Throwable::Egg | Throwable::EnderPearl => GRAVITY,
             Throwable::LlamaSpit => spit::GRAVITY,
             Throwable::ShulkerBullet => bullet::GRAVITY,
         }
@@ -131,7 +134,7 @@ impl Throwable {
     }
 
     pub fn thrown(self) -> bool {
-        matches!(self, Throwable::Snowball | Throwable::Egg | Throwable::EnderPearl | Throwable::ExperienceBottle | Throwable::SplashPotion | Throwable::LingeringPotion)
+        matches!(self, Throwable::Snowball | Throwable::IceBall | Throwable::Egg | Throwable::EnderPearl | Throwable::ExperienceBottle | Throwable::SplashPotion | Throwable::LingeringPotion)
     }
 
     pub fn wind_charge(self) -> bool {

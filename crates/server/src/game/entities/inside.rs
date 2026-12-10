@@ -28,6 +28,7 @@ const ITEM_REGISTRY: &str = "minecraft:item";
 const FREEZE_IMMUNE_WEARABLES: &str = "minecraft:freeze_immune_wearables";
 const LEATHER_BOOTS: &str = "minecraft:leather_boots";
 const POWDER_SNOW: &str = "minecraft:powder_snow";
+const TICKS_TO_FREEZE: i32 = 140;
 const LAVA_SOUND_PERIOD: i32 = 10;
 const PROJECTILE_DRAG: f64 = -0.03;
 const PROJECTILE_PUSH_ABOVE: f64 = 0.1;
@@ -156,6 +157,14 @@ impl Entity {
         let above = [x, y + 1, z];
         let state = level.block(above);
         Some(state.block()) == Block::from_name(POWDER_SNOW) || block_collision_shape(state, level, above).same(&VoxelShape::empty())
+    }
+
+    /// Entity.freezeForTicks (26.4).
+    pub fn freeze_for_ticks(&mut self, ticks: i32) {
+        if self.can_freeze() {
+            let frozen = TICKS_TO_FREEZE.min(self.data.int(TICKS_FROZEN) + ticks);
+            self.data.set(TICKS_FROZEN, EntityValue::Int(frozen));
+        }
     }
 
     pub fn can_freeze(&self) -> bool {

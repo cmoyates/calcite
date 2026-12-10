@@ -26,8 +26,6 @@ min-autosave-ticks = 100
 [login]
 # A client still logging in after this many ticks is disconnected (MAX_TICKS_BEFORE_LOGIN).
 max-ticks = 600
-# Size of the RSA key pair made at startup for online-mode logins (Crypt.generateKeyPair).
-key-bits = 1024
 
 [services]
 # Where Mojang's services are listed, for MINECRAFT_API_ENV=prod (the default) and =staging

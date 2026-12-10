@@ -213,6 +213,7 @@ fn apply_effect_tick(entity: &mut Entity, kind: EffectKind, amplifier: i32, plac
             }
         }
         EffectKind::Absorption => return mob_mut(&mut entity.behavior).living.absorption > 0.0,
+        EffectKind::Freezing => entity.freeze_for_ticks(1),
         _ => {}
     }
     true

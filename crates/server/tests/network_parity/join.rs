@@ -623,17 +623,16 @@ fn join_with((address, services): Target, name: &str, mut transcript: Transcript
         let id = reader.varint().expect("packet id");
         match state {
             State::Login => match id {
-                login_out::HELLO => {
+                login_out::KEY => {
                     answer(&mut client, &packet, Some(Key::valid(name)), services);
                 }
-                login_out::LOGIN_COMPRESSION => {
+                login_out::APPLY_OPTIONS => client.apply_options().expect("options applied"),
+                login_out::SETUP_COMPRESSION => {
                     let threshold = reader.varint().expect("threshold");
-                    client.enable_compression(usize::try_from(threshold).expect("threshold"));
+                    client.expect_compression(usize::try_from(threshold).expect("threshold"));
                 }
                 login_out::LOGIN_FINISHED => {
-                    client
-                        .send(&login::login_acknowledged())
-                        .expect("acknowledgement sent");
+                    client.acknowledge_login().expect("acknowledgement sent");
                     client
                         .send(&configuration::client_information(&information()).expect("short"))
                         .expect("information sent");

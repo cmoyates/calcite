@@ -132,6 +132,9 @@ pub fn land(entity: &mut Entity, store: &Entities, (world, level): (&World, usiz
             Impact::Hatch(hatch) => Effect::Hatch(Box::new(hatch)),
             Impact::Event(event) => Effect::ToTrackers(play::entity_event(entity.id, event)),
             Impact::LevelEvent { event, pos, data } => Effect::LevelEvent(event, pos, data),
+            Impact::Sound { sound, volume, pitch, at } => {
+                Effect::Sound(crate::game::play::body::Footstep { sound: crate::game::sounds::sound_id(sound), volume, pitch, position: at }, crate::game::sounds::NEUTRAL)
+            }
             Impact::Experience { at, toward, amount } => Effect::Experience((at, toward), amount),
             Impact::TeleportOwner(to) => Effect::TeleportOwner(to),
             Impact::Splash(splash, struck) => Effect::Splash(splash, struck),

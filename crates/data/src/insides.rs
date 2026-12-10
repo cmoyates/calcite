@@ -39,6 +39,8 @@ pub enum StepRule {
     RedstoneOre,
     TurtleEgg,
     SculkSensor,
+    /// 26.4 BrittleIceBlock: cracks under living entities.
+    BrittleIce,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -54,7 +54,7 @@ const SURVIVE_CLASSES: [&str; 64] = [
     "FarmlandBlock",
     "FaceAttachedHorizontalDirectionalBlock",
     "LanternBlock",
-    "AmethystClusterBlock",
+    "AbstractCrystalClusterBlock",
     "TripWireHookBlock",
     "CakeBlock",
     "CandleCakeBlock",
@@ -72,7 +72,7 @@ const SURVIVE_CLASSES: [&str; 64] = [
     "RedstoneWireBlock",
     "ScaffoldingBlock",
 ];
-const SHAPE_CLASSES: [(&str, &str); 109] = [
+const SHAPE_CLASSES: [(&str, &str); 110] = [
     ("SlabBlock", "Waterlogged"),
     ("TrapDoorBlock", "Waterlogged"),
     ("EnderChestBlock", "Waterlogged"),
@@ -150,7 +150,7 @@ const SHAPE_CLASSES: [(&str, &str); 109] = [
     ("CeilingHangingSignBlock", "CeilingHangingSign"),
     ("WallHangingSignBlock", "WallHangingSign"),
     ("LanternBlock", "Lantern"),
-    ("AmethystClusterBlock", "Amethyst"),
+    ("AbstractCrystalClusterBlock", "Amethyst"),
     ("AttachedStemBlock", "AttachedStem"),
     ("BambooSaplingBlock", "BambooSapling"),
     ("GrowingPlantHeadBlock", "PlantHead"),
@@ -182,6 +182,7 @@ const SHAPE_CLASSES: [(&str, &str); 109] = [
     ("NetherPortalBlock", "NetherPortal"),
     ("RepeaterBlock", "Repeater"),
     ("RedstoneWireBlock", "RedstoneWire"),
+    ("JukeboxBlock", "Jukebox"),
 ];
 
 pub fn generate(manifest_dir: &Path, vanilla: &Vanilla, out_dir: &Path) {

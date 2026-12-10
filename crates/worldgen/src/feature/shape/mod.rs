@@ -40,6 +40,15 @@ static BUBBLE_DRAG_DOWN: LazyLock<BlockTag> = LazyLock::new(|| BlockTag::load("m
 static BUBBLE_PUSH_UP: LazyLock<BlockTag> = LazyLock::new(|| BlockTag::load("minecraft:enables_bubble_column_push_up"));
 static FIRE: LazyLock<Block> = LazyLock::new(|| block("minecraft:fire"));
 static HAY: LazyLock<Block> = LazyLock::new(|| block("minecraft:hay_block"));
+static JUKEBOX_CONTAINERS: LazyLock<BlockTag> = LazyLock::new(|| BlockTag::load("minecraft:jukebox_containers"));
+pub const PLAYLIST_MODE: &str = "playlist_mode";
+
+/// JukeboxBlockEntity.isInPlaylistMode (26.4): a single (unjoined) chest from minecraft:jukebox_containers sits above.
+/// Every vanilla member is a chest whose block entity is a container, so the block alone decides.
+pub fn in_playlist_mode<L: LevelReader + ?Sized>(level: &L, position: [i32; 3]) -> bool {
+    let above = level.block([position[0], position[1] + 1, position[2]]);
+    JUKEBOX_CONTAINERS.contains(above.block()) && crate::feature::blocks::property(above, "type").is_none_or(|kind| kind == "single")
+}
 
 pub trait ShapeLevel: LevelReader {
     fn schedule_block_tick(&mut self, position: [i32; 3], block: Block, delay: i32);
@@ -180,6 +189,7 @@ impl Update {
             }
             ShapeClass::RedstoneWire => Some(wire::update_shape(level, state, position, direction, neighbor)),
             ShapeClass::NetherPortal => portal::update_shape(self, level, state),
+            ShapeClass::Jukebox => Some(with_flag(state, PLAYLIST_MODE, in_playlist_mode(level, position))),
             _ => plants::update_shape(self, level, class, state),
         };
         finished.unwrap_or_else(|| self.run(level, rest, state))

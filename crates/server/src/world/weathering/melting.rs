@@ -2,7 +2,7 @@ use calcite_data::{BlockState, Direction};
 use calcite_lighting::LightLayer;
 
 use super::super::Level;
-use super::super::blocks::{Pos, UPDATE_ALL};
+use super::super::blocks::{Pos, UPDATE_ALL, UPDATE_LIMIT};
 use super::super::game_events::{BLOCK_DESTROY, Context};
 
 const SNOW_MELT_LIGHT: i32 = 11;
@@ -26,6 +26,11 @@ impl Level {
     }
 
     pub(super) fn melt_ice(&mut self, state: BlockState, pos: Pos) {
+        // BrittleIceBlock.melt: shatters without drops (and without IceBlock's own game event).
+        if super::frosted::is_brittle_ice(state.block()) {
+            self.destroy_block(pos, false, UPDATE_LIMIT);
+            return;
+        }
         // Since 26.4 the game event comes first, so it also fires when the ice evaporates.
         self.block_game_event(BLOCK_DESTROY, pos, Context::of(None, Some(state)));
         if self.block_flag(calcite_data::env_ids::WATER_EVAPORATES, pos) {

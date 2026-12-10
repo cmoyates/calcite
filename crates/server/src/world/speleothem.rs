@@ -1,6 +1,7 @@
 use std::sync::LazyLock;
 
 use calcite_data::{Block, BlockState, Direction, RandomTickRule};
+use calcite_lighting::LightLayer;
 use calcite_random::RandomSource;
 use calcite_physics::SupportType;
 use calcite_worldgen::feature::LevelReader;
@@ -23,6 +24,12 @@ const GROWTH_CHANCE: f32 = 0.011_377_778;
 const STALAGMITE_SEARCH: i32 = 10;
 
 static WATER_BLOCK: LazyLock<Block> = LazyLock::new(|| named("minecraft:water"));
+const MELTS_ICICLE_ABOVE: &str = "minecraft:melts_icicle_above";
+const ICICLE_MELT_LIGHT: i32 = 4;
+
+fn is_icicle(block: Block) -> bool {
+    block.random_tick_rule() == RandomTickRule::Icicle
+}
 
 fn tip(state: BlockState) -> Option<Direction> {
     value(state, TIP_DIRECTION).and_then(Direction::from_name)
@@ -60,6 +67,10 @@ pub(in crate::world) fn is_free_hanging_stalactite(state: BlockState) -> bool {
 
 pub(in crate::world) fn is_stalactite_start(level: &Level, state: BlockState, pos: Pos) -> bool {
     is_stalactite(state) && level.block(Direction::Up.relative(pos)).block() != state.block()
+}
+
+pub(in crate::world) fn is_stalagmite_start(level: &Level, state: BlockState, pos: Pos) -> bool {
+    pointing(state, Direction::Up) && level.block(Direction::Down.relative(pos)).block() != state.block()
 }
 
 fn is_unmerged_tip_toward(state: BlockState, direction: Direction, block: Block) -> bool {
@@ -110,6 +121,11 @@ impl Level {
             self.destroy_block(pos, true, UPDATE_LIMIT);
             return;
         }
+        self.spawn_falling_stalactite(state, pos);
+    }
+
+    /// SpeleothemBlock.spawnFallingStalactite.
+    fn spawn_falling_stalactite(&mut self, state: BlockState, pos: Pos) {
         let mut fall_pos = pos;
         let mut fall_state = state;
         while pointing(fall_state, Direction::Down) {
@@ -121,6 +137,30 @@ impl Level {
             self.fall(fall_state, fall_pos, None, true);
             fall_pos = Direction::Down.relative(fall_pos);
             fall_state = self.block(fall_pos);
+        }
+    }
+
+    /// IcicleBlock.wouldMelt (26.4).
+    fn icicle_would_melt(&self, pos: Pos) -> bool {
+        let below = Direction::Down.relative(pos);
+        self.block_flag(calcite_data::env_ids::WATER_EVAPORATES, pos)
+            || self.brightness(LightLayer::Block, pos) > ICICLE_MELT_LIGHT
+            || has_tag(self.block(below), MELTS_ICICLE_ABOVE)
+            || has_tag(self.block(Direction::Down.relative(below)), MELTS_ICICLE_ABOVE)
+    }
+
+    /// IcicleBlock.randomTick (26.4): an icicle that would melt falls or breaks, unless it starts its column.
+    pub(in crate::world) fn icicle_random_tick(&mut self, state: BlockState, pos: Pos) {
+        let start = is_stalactite_start(self, state, pos) || is_stalagmite_start(self, state, pos);
+        if start || !self.icicle_would_melt(pos) {
+            self.speleothem_random_tick(state, pos);
+            return;
+        }
+        let below_is_air = self.block(Direction::Down.relative(pos)).is_air();
+        if !pointing(state, Direction::Up) && (!is_tip(state) || below_is_air) {
+            self.spawn_falling_stalactite(state, pos);
+        } else {
+            self.destroy_block(pos, true, UPDATE_LIMIT);
         }
     }
 }
@@ -147,7 +187,10 @@ impl Level {
         if !is_free_hanging_stalactite(tip_state) || !self.can_tip_grow(tip_state, tip_pos) {
             return;
         }
-        if self.random.next_boolean() {
+        // SpeleothemBlock.getNaturalGrowthDirections: vertical_direction's values (up, down); icicles only grow down.
+        let directions: &[Direction] = if is_icicle(block) { &[Direction::Down] } else { &[Direction::Up, Direction::Down] };
+        let direction = directions[self.random.next_int_bounded(directions.len() as i32) as usize];
+        if direction == Direction::Down {
             self.grow_speleothem_toward(block, tip_pos, Direction::Down);
         } else {
             self.grow_stalagmite_below(block, tip_pos);
@@ -158,6 +201,9 @@ impl Level {
         let above = Direction::Up.relative(pos);
         if self.block(above).block() != grows_on {
             return false;
+        }
+        if is_icicle(block) {
+            return !self.icicle_would_melt(pos) && is_stalactite(self.block(pos));
         }
         if block.random_tick_rule() != RandomTickRule::PointedDripstone {
             return true;
@@ -180,7 +226,8 @@ impl Level {
     fn grow_speleothem_toward(&mut self, block: Block, from: Pos, direction: Direction) {
         let target = direction.relative(from);
         let existing = self.block(target);
-        if is_unmerged_tip_toward(existing, direction.opposite(), block) {
+        // IcicleBlock.shouldMergeTips is false: a tip meeting another tip stops.
+        if is_unmerged_tip_toward(existing, direction.opposite(), block) && !is_icicle(block) {
             self.merge_tips(block, existing, target);
         } else if existing.is_air() || existing.block() == *WATER_BLOCK {
             self.create_speleothem(block, target, direction, TIP);

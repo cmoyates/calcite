@@ -61,7 +61,9 @@ impl Level {
             self.apply_item_components(target, stack);
         }
         let sound = placed.place_sound();
-        self.play_sound(sound.event, target, (sound.volume + 1.0) / 2.0, sound.pitch * PLACE_PITCH);
+        if let Some(event) = sound.event {
+            self.play_sound(event, target, (sound.volume + 1.0) / 2.0, sound.pitch * PLACE_PITCH);
+        }
         self.block_game_event(BLOCK_PLACE, target, Context::of(None, Some(placed)));
         Ok(true)
     }

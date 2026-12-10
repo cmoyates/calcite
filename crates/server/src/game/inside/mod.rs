@@ -45,6 +45,7 @@ pub enum Outcome {
     Pressed([i32; 3], BlockState, Source),
     Shriek([i32; 3], Source),
     LightOre([i32; 3]),
+    CrackBrittleIce([i32; 3]),
     StampEgg([i32; 3]),
     SensorStep([i32; 3], [f64; 3], Source),
     Splash([f64; 3]),

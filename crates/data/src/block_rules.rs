@@ -93,6 +93,8 @@ pub enum ShapeRule {
     PitcherCrop,
     PotentSulfur,
     SmallDripleaf,
+    /// 26.4: recomputes playlist_mode from the chest above.
+    Jukebox,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

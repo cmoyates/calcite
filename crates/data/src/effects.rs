@@ -17,6 +17,8 @@ pub enum EffectKind {
     Weaving,
     Oozing,
     Infested,
+    /// 26.4 FreezingMobEffect: freezes the entity by one tick every tick.
+    Freezing,
 }
 
 pub struct EffectModifier {

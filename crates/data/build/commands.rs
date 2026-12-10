@@ -87,11 +87,14 @@ fn flatten(value: &Value, nodes: &mut Vec<Flat>) -> usize {
         Some("argument") => "Argument",
         other => panic!("unknown command node type {other:?}"),
     };
-    let properties = field("properties")
+    // 26.4 reports an argument as {"type": parser id, ...properties}.
+    let argument = field("argument");
+    let properties = argument
         .as_object()
         .map(|object| {
             object
                 .iter()
+                .filter(|(key, _)| key.as_str() != "type")
                 .map(|(key, value)| {
                     let text = match value {
                         Value::String(text) => text.clone(),
@@ -106,7 +109,7 @@ fn flatten(value: &Value, nodes: &mut Vec<Flat>) -> usize {
     nodes.push(Flat {
         kind,
         name: field("name").as_str().expect("command node name").to_owned(),
-        parser: field("parser").as_str().unwrap_or_default().to_owned(),
+        parser: argument["type"].as_str().unwrap_or_default().to_owned(),
         properties,
         children: Vec::new(),
         redirect: field("redirect").as_array().map(|path| {

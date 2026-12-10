@@ -13,7 +13,7 @@ const PORTED_HOOKS: [(&str, usize, &[&str]); 5] = [
     ("neighborChanged", 3, &[
         "AbstractSkullBlock", "BaseRailBlock", "BellBlock", "BigDripleafBlock", "CommandBlock", "CopperBulbBlock",
         "CrafterBlock", "DiodeBlock", "DispenserBlock", "DoorBlock", "FenceGateBlock", "FrostedIceBlock", "HopperBlock",
-        "LiquidBlock", "NoteBlock", "PistonBaseBlock", "PistonHeadBlock", "RedstoneLampBlock", "RedstoneTorchBlock",
+        "JukeboxBlock", "LiquidBlock", "NoteBlock", "PistonBaseBlock", "PistonHeadBlock", "RedstoneLampBlock", "RedstoneTorchBlock",
         "RedstoneWireBlock", "ShelfBlock", "SpongeBlock", "StructureBlock", "TestBlock", "TntBlock", "TrapDoorBlock",
     ]),
     ("onPlace", 4, &[
@@ -33,7 +33,7 @@ const PORTED_HOOKS: [(&str, usize, &[&str]); 5] = [
     ]),
     ("updateIndirectNeighbourShapes", 6, &["RedstoneWireBlock"]),
     ("spawnAfterBreak", 7, &[
-        "DropExperienceBlock", "InfestedBlock", "RedStoneOreBlock", "SculkCatalystBlock", "SculkSensorBlock",
+        "DropExperienceBlock", "DropExperienceEntityBlock", "InfestedBlock", "RedStoneOreBlock", "SculkCatalystBlock", "SculkSensorBlock",
         "SculkShriekerBlock", "SpawnerBlock",
     ]),
 ];
@@ -49,7 +49,7 @@ const BOUNCE_ON: usize = 16;
 const BOUNCE_RULES: [(&str, &str); 2] = [("Block", "Silent"), ("ShelfMushroomBlock", "ShelfMushroom")];
 const HURTING_FALLS: [&str; 1] = ["AnvilBlock"];
 const QUIET_FALLS: [&str; 2] = ["FallingBlock", ""];
-const FALL_RULES: [(&str, &str); 8] = [
+const FALL_RULES: [(&str, &str); 9] = [
     ("Block", "Default"),
     ("HayBlock", "Hay"),
     ("SlimeBlock", "Slime"),
@@ -57,12 +57,14 @@ const FALL_RULES: [(&str, &str); 8] = [
     ("FarmlandBlock", "Farmland"),
     ("TurtleEggBlock", "TurtleEgg"),
     ("PointedDripstoneBlock", "PointedDripstone"),
+    // 26.4: IcicleBlock.fallOn is SpeleothemBlock.fallOnDamage, like pointed dripstone.
+    ("IcicleBlock", "PointedDripstone"),
     ("PowderSnowBlock", "PowderSnow"),
 ];
 const DESTROY_EVENT: i32 = 2001;
 const STRAW_BED_DESTROY_EVENT: i32 = 2014;
 const NO_EVENT: i32 = -1;
-const SHAPE_RULES: [(&str, &str); 109] = [
+const SHAPE_RULES: [(&str, &str); 110] = [
     ("BlockBehaviour", "Keep"),
     ("BarrierBlock", "Waterlogged"),
     ("LightBlock", "Waterlogged"),
@@ -141,7 +143,7 @@ const SHAPE_RULES: [(&str, &str); 109] = [
     ("SporeBlossomBlock", "CeilingAttached"),
     ("WallHangingSignBlock", "WallHangingSign"),
     ("LanternBlock", "Lantern"),
-    ("AmethystClusterBlock", "Amethyst"),
+    ("AbstractCrystalClusterBlock", "Amethyst"),
     ("CarpetBlock", "Supported"),
     ("SeaPickleBlock", "Supported"),
     ("ShelfMushroomBlock", "WallAttached"),
@@ -172,6 +174,7 @@ const SHAPE_RULES: [(&str, &str); 109] = [
     ("PitcherCropBlock", "PitcherCrop"),
     ("PotentSulfurBlock", "PotentSulfur"),
     ("SmallDripleafBlock", "SmallDripleaf"),
+    ("JukeboxBlock", "Jukebox"),
 ];
 const DANGEROUS: u32 = 1 << 30;
 const DANGEROUS_BLOCKS: [&str; 7] = [

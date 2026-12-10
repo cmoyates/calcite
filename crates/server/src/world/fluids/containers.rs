@@ -1,6 +1,6 @@
 use std::sync::LazyLock;
 
-use calcite_data::{BlockState, FluidState, FluidType, LiquidContainer};
+use calcite_data::{BlockState, FluidState, LiquidContainer};
 
 use super::super::Level;
 use super::super::blocks::{Pos, UPDATE_ALL, sound_event};

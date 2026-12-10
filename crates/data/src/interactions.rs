@@ -84,6 +84,10 @@ pub enum PlaceRule {
     Tripwire,
     Scaffolding,
     Speleothem,
+    /// 26.4 IcicleBlock: a speleothem that also records whether it starts the column (attached).
+    Icicle,
+    /// 26.4 JukeboxBlock: playlist_mode from the chest above.
+    Jukebox,
     ChorusPlant,
     PaleMossCarpet,
     DirtPath,
@@ -432,13 +436,13 @@ pub enum AfterBreakRule {
 }
 
 pub(crate) struct StateInteraction {
-    pub(crate) place_sound: u32,
+    pub(crate) place_sound: Option<u32>,
     pub(crate) volume: f32,
     pub(crate) pitch: f32,
     pub(crate) center: u8,
     pub(crate) rigid: u8,
     pub(crate) fluid: u8,
-    pub(crate) fall_sound: u32,
+    pub(crate) fall_sound: Option<u32>,
 }
 
 pub struct ItemInteraction {
@@ -511,7 +515,8 @@ pub struct OpenSounds {
 }
 
 pub struct PlaceSound {
-    pub event: u32,
+    /// None when the block's sound set leaves this sound out (26.4), which plays nothing.
+    pub event: Option<u32>,
     pub volume: f32,
     pub pitch: f32,
 }

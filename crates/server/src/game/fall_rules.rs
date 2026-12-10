@@ -1,5 +1,5 @@
 use calcite_data::damage_type_ids::{FALL, STALAGMITE};
-use calcite_data::{BlockState, FallRule, PlaceSound};
+use calcite_data::{BlockState, FallRule};
 use calcite_java::mth::floor;
 use calcite_protocol::play::{self, BlockParticles};
 
@@ -135,10 +135,18 @@ pub fn block_fall_sound_pos([x, y, z]: [f64; 3]) -> [i32; 3] {
     [floor(x), floor(y - f64::from(BLOCK_SOUND_DEPTH)), floor(z)]
 }
 
-pub fn block_fall_sound(state: BlockState) -> Option<PlaceSound> {
+/// A block's fall sound, scaled for landing on it.
+pub struct FallSound {
+    pub event: u32,
+    pub volume: f32,
+    pub pitch: f32,
+}
+
+pub fn block_fall_sound(state: BlockState) -> Option<FallSound> {
     if state.is_air() {
         return None;
     }
     let sound = state.fall_sound();
-    Some(PlaceSound { event: sound.event, volume: sound.volume * BLOCK_SOUND_VOLUME, pitch: sound.pitch * BLOCK_SOUND_PITCH })
+    // 26.4: a sound set without a fall sound plays nothing.
+    Some(FallSound { event: sound.event?, volume: sound.volume * BLOCK_SOUND_VOLUME, pitch: sound.pitch * BLOCK_SOUND_PITCH })
 }

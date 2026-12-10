@@ -7,12 +7,21 @@ use super::super::{NotPorted, PlaceContext, can_survive};
 use super::waterlogged;
 
 const DIRT: &str = "minecraft:dirt";
+const ATTACHED: &str = "attached";
 
 pub(super) fn speleothem(level: &Level, default: BlockState, context: &PlaceContext) -> Option<BlockState> {
     let vertical = if context.looking.pitch < 0.0 { Direction::Up } else { Direction::Down };
     let pos = context.pos();
     let state = speleothem_placement(level, default, pos, vertical.opposite(), !context.secondary)?;
     Some(waterlogged(level, state, pos))
+}
+
+/// IcicleBlock.getStateForPlacement (26.4): attached when the icicle starts its column, hanging or standing.
+pub(super) fn icicle(level: &Level, default: BlockState, context: &PlaceContext) -> Option<BlockState> {
+    let state = speleothem(level, default, context)?;
+    let pos = context.pos();
+    let attached = crate::world::speleothem::is_stalactite_start(level, state, pos) || crate::world::speleothem::is_stalagmite_start(level, state, pos);
+    Some(crate::world::interaction::with_bool(state, ATTACHED, attached))
 }
 
 pub(super) fn chorus_plant(level: &Level, context: &PlaceContext) -> BlockState {

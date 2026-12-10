@@ -9,7 +9,6 @@ publish.workspace = true
 getrandom.workspace = true
 calcite-protocol.workspace = true
 calcite-data.workspace = true
-rsa.workspace = true
 
 [lints]
 workspace = true

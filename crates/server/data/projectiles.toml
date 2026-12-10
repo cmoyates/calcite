@@ -56,6 +56,15 @@ pitch-offset = 0.0
 power = 1.5
 uncertainty = 1.0
 
+[throws."minecraft:ice_ball"]
+entity = "minecraft:ice_ball"
+sound = "minecraft:entity.ice_ball.throw"
+source = "player"
+volume = 0.5
+pitch-offset = 0.0
+power = 1.5
+uncertainty = 1.0
+
 [throws."minecraft:egg"]
 entity = "minecraft:egg"
 sound = "minecraft:entity.egg.throw"

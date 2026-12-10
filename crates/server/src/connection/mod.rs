@@ -22,7 +22,6 @@ use crate::outbox::Outbox;
 use login::LoginState;
 
 
-const CHALLENGE_BYTES: usize = 4;
 const RATE_PERIOD: std::time::Duration = std::time::Duration::from_secs(1);
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -62,7 +61,14 @@ struct Connection<'a> {
     link: Arc<Link>,
     closed_by: Option<Component>,
     requested_name: Option<String>,
-    challenge: [u8; CHALLENGE_BYTES],
+    /// 26.4: the server's half of the key exchange, until the client's key arrives.
+    exchange: Option<calcite_protocol::session::Exchange>,
+    /// The stream cipher, from the key packet until the client applies encryption.
+    pending_cipher: Option<Cipher>,
+    /// A verified profile, held while the client applies encryption.
+    pending_profile: Option<crate::messages::Profile>,
+    /// The announced compression threshold, applied once login is acknowledged.
+    pending_compression: Option<i32>,
     cipher: Option<Cipher>,
 }
 
@@ -95,7 +101,10 @@ pub async fn run(
         link: Arc::new(Link::default()),
         closed_by: None,
         requested_name: None,
-        challenge: [0; CHALLENGE_BYTES],
+        exchange: None,
+        pending_cipher: None,
+        pending_profile: None,
+        pending_compression: None,
         cipher: None,
     };
     let reason = connection.serve(stream, &outbox).await;
@@ -265,14 +274,11 @@ impl Connection<'_> {
                 }
             }
             Command::Compress(threshold) => {
-                self.send(&calcite_protocol::login::login_compression(threshold));
-                self.compression = Some(Compression {
-                    threshold: usize::try_from(threshold)
-                        .expect("the game compresses at 0 or more"),
-                    compressor: Compressor::default(),
-                    decompressor: Decompressor::default(),
-                });
+                // 26.4: announced now, applied when the client acknowledges login.
+                self.send(&calcite_protocol::login::setup_compression(threshold));
+                self.pending_compression = Some(threshold);
             }
+            Command::ApplyEncryption(profile) => return self.apply_encryption(*profile),
             Command::FinishLogin(packet) => {
                 self.send(&packet);
                 self.phase = Phase::Login(LoginState::Switching);
@@ -353,6 +359,7 @@ impl Connection<'_> {
                 LoginState::Hello
                 | LoginState::Key
                 | LoginState::Authenticating
+                | LoginState::ApplyingEncryption
                 | LoginState::Verifying,
             ) => self.send(
                 &calcite_protocol::login::login_disconnect(reason)

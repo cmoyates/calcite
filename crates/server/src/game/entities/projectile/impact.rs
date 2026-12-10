@@ -15,6 +15,12 @@ use crate::physics::Aabb;
 const BREAK_EVENT: u8 = 3;
 const BLAZE: &str = "minecraft:blaze";
 const BLAZE_SNOWBALL_DAMAGE: f32 = 3.0;
+const ICE_BALL_DAMAGE_PER_SPEED: f32 = 1.3;
+const ICE_BALL_BREAK: &str = "minecraft:entity.ice_ball.break";
+const ICE_BALL_VOLUME: f32 = 0.5;
+const ICE_BALL_PITCH: f32 = 0.4;
+const ICE_BALL_PITCH_SPREAD: f32 = 0.4;
+const ICE_BALL_PITCH_BASE: f32 = 0.8;
 const HATCH_CHANCE: i32 = 8;
 const BROOD_CHANCE: i32 = 32;
 const BROOD: i32 = 4;
@@ -43,6 +49,7 @@ pub enum Impact<T> {
     Hatch(Hatch),
     Event(u8),
     LevelEvent { event: i32, pos: [i32; 3], data: i32 },
+    Sound { sound: &'static str, volume: f32, pitch: f32, at: [f64; 3] },
     Experience { at: [f64; 3], toward: [f64; 3], amount: i32 },
     TeleportOwner([f64; 3]),
     Splash(Box<Splash>, Option<T>),
@@ -118,6 +125,18 @@ pub fn impacts<T: Copy>(entity: &mut Entity, landing: &Landing<T>, (owner_struck
             strike(hit, snowball_damage, &mut out);
             out.push(Impact::Land);
             out.push(Impact::Event(BREAK_EVENT));
+        }
+        Throwable::IceBall => {
+            // IceBall.getDamage: ceil(speed * 1.3), whole hearts like every ThrowableBallProjectile.
+            let speed = entity.body.delta.iter().map(|axis| axis * axis).sum::<f64>().sqrt() as f32;
+            let damage = (speed * ICE_BALL_DAMAGE_PER_SPEED).clamp(0.0, i32::MAX as f32).ceil();
+            strike(hit, |_| damage, &mut out);
+            out.push(Impact::Land);
+            out.push(Impact::Event(BREAK_EVENT));
+            if !entity.data.boolean(SILENT) {
+                let pitch = ICE_BALL_PITCH / (entity.random.next_float() * ICE_BALL_PITCH_SPREAD + ICE_BALL_PITCH_BASE);
+                out.push(Impact::Sound { sound: ICE_BALL_BREAK, volume: ICE_BALL_VOLUME, pitch, at: hit.location() });
+            }
         }
         Throwable::Egg => {
             strike(hit, |_| 0.0, &mut out);

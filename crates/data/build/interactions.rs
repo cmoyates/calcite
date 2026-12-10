@@ -8,7 +8,7 @@ use crate::extractor::Extraction;
 use crate::read_json;
 
 pub const EXTRACTION: Extraction = Extraction { source: "build/BlockInteractions.java", outputs: &["block_interactions.json"] };
-const PLACE_RULES: [(&str, &str); 113] = [
+const PLACE_RULES: [(&str, &str); 115] = [
     ("Block", "Plain"),
     ("SlabBlock", "Slab"),
     ("StairBlock", "Stairs"),
@@ -49,7 +49,7 @@ const PLACE_RULES: [(&str, &str); 113] = [
     ("DispenserBlock", "FacingLook"),
     ("PistonBaseBlock", "FacingLook"),
     ("ObserverBlock", "FacingLooked"),
-    ("AmethystClusterBlock", "FacingClickedWaterlogged"),
+    ("AbstractCrystalClusterBlock", "FacingClickedWaterlogged"),
     ("LightningRodBlock", "FacingClickedWaterlogged"),
     ("BarrierBlock", "Waterlogged"),
     ("HeavyCoreBlock", "Waterlogged"),
@@ -114,6 +114,8 @@ const PLACE_RULES: [(&str, &str); 113] = [
     ("TripWireBlock", "Tripwire"),
     ("ScaffoldingBlock", "Scaffolding"),
     ("SpeleothemBlock", "Speleothem"),
+    ("IcicleBlock", "Icicle"),
+    ("JukeboxBlock", "Jukebox"),
     ("ChorusPlantBlock", "ChorusPlant"),
     ("MossyCarpetBlock", "PaleMossCarpet"),
     ("PathBlock", "DirtPath"),
@@ -303,7 +305,7 @@ const ITEM_PLACE_RULES: [(&str, &str); 10] = [
     ("GameMasterBlockItem", "GameMaster"),
     ("HangingSignItem", "HangingSign"),
     ("ScaffoldingBlockItem", "Scaffolding"),
-    ("PlaceOnWaterBlockItem", "Block"),
+    ("PlaceOnFluidBlockItem", "Block"),
 ];
 const SIGN_APPLICATORS: [(&str, &str); 4] = [
     ("DyeItem", "Dye"),
@@ -321,7 +323,7 @@ const ITEM_NAME_RULES: [(&str, &str); 7] = [
     ("TippedArrowItem", "Potion"),
 ];
 
-const ITEM_USE_RULES: [(&str, &str); 27] = [
+const ITEM_USE_RULES: [(&str, &str); 28] = [
     ("SpawnEggItem", "SpawnEgg"),
     ("BoatItem", "Boat"),
     ("BundleItem", "Bundle"),
@@ -339,6 +341,7 @@ const ITEM_USE_RULES: [(&str, &str); 27] = [
     ("BottleItem", "Bottle"),
     ("FoodOnAStickItem", "FoodOnAStick"),
     ("SnowballItem", "Throw"),
+    ("IceBallItem", "Throw"),
     ("EggItem", "Throw"),
     ("EnderpearlItem", "Throw"),
     ("ExperienceBottleItem", "Throw"),
@@ -347,7 +350,7 @@ const ITEM_USE_RULES: [(&str, &str); 27] = [
     ("WindChargeItem", "WindCharge"),
     ("EmptyMapItem", "EmptyMap"),
     ("FireworkRocketItem", "Rocket"),
-    ("PlaceOnWaterBlockItem", "PlaceOnWater"),
+    ("PlaceOnFluidBlockItem", "PlaceOnWater"),
     ("EnderEyeItem", "EnderEye"),
 ];
 const ITEM_USE_ON_RULES: [(&str, &str); 23] = [
@@ -371,7 +374,7 @@ const ITEM_USE_ON_RULES: [(&str, &str); 23] = [
     ("HangingEntityItem", "Hanging"),
     ("ArmorStandItem", "ArmorStand"),
     ("MinecartItem", "Minecart"),
-    ("PlaceOnWaterBlockItem", "Pass"),
+    ("PlaceOnFluidBlockItem", "Pass"),
     ("BrushItem", "Brush"),
     ("CushionItem", "Cushion"),
 ];
@@ -385,10 +388,12 @@ const TRIGGERED_BY_EXPLOSIONS: [(&str, &str); 7] = [
     ("TrapDoorBlock", "TrapDoor"),
 ];
 const EXPLOSION_HIT_RULES: [(&str, &str); 2] = [("BeehiveBlock", "Beehive"), ("CreakingHeartBlock", "CreakingHeart")];
-const PROJECTILE_HIT_RULES: [(&str, &str); 11] = [
+const PROJECTILE_HIT_RULES: [(&str, &str); 12] = [
     ("BlockBehaviour", "Nothing"),
     ("AbstractCandleBlock", "Candle"),
     ("AmethystBlock", "Amethyst"),
+    // 26.4: clusters and buds chime like amethyst blocks (AmethystSoundUtils).
+    ("AmethystClusterBlock", "Amethyst"),
     ("BellBlock", "Bell"),
     ("BigDripleafBlock", "BigDripleaf"),
     ("CampfireBlock", "Campfire"),
@@ -406,7 +411,7 @@ const DROPS_RULES: [(&str, &str); 6] = [
     ("LiquidBlock", "Table"),
     ("MovingPistonBlock", "MovedBlock"),
 ];
-const AFTER_BREAK_RULES: [(&str, &str); 8] = [
+const AFTER_BREAK_RULES: [(&str, &str); 9] = [
     ("SpawnerBlock", "Spawner"),
     ("BlockBehaviour", "Nothing"),
     ("InfestedBlock", "Infestation"),
@@ -415,6 +420,7 @@ const AFTER_BREAK_RULES: [(&str, &str); 8] = [
     ("SculkCatalystBlock", "Experience"),
     ("SculkSensorBlock", "Experience"),
     ("SculkShriekerBlock", "Experience"),
+    ("DropExperienceEntityBlock", "Experience"),
 ];
 const BLOCK_FIELDS: usize = 33;
 const CLONE_ITEM_FIELD: usize = 32;
@@ -426,7 +432,7 @@ const CAULDRON_FIELD: usize = 26;
 const CAULDRONS: [(&str, &str); 5] = [("", "None"), ("EMPTY", "Empty"), ("WATER", "Water"), ("LAVA", "Lava"), ("POWDER_SNOW", "PowderSnow")];
 const HOOKS: usize = 9;
 
-pub fn generate(state_count: usize, out: &mut String) {
+pub fn generate(state_count: usize, reports: &Path, out: &mut String) {
     let out_dir = env::var("OUT_DIR").expect("cargo sets OUT_DIR");
     let extracted = Path::new(&out_dir).join(EXTRACTION.outputs[0]);
     let interactions = read_json(&extracted);
@@ -436,7 +442,7 @@ pub fn generate(state_count: usize, out: &mut String) {
     assert_eq!(states.len(), state_count, "the interaction extractor and blocks.json disagree on the state count");
     let states: Vec<String> = states.iter().map(state).collect();
     writeln!(out, "pub static STATE_INTERACTIONS: [StateInteraction; {}] = [{}];", states.len(), states.join(",")).unwrap();
-    let items: Vec<String> = list(&interactions["items"], "items").iter().map(item).collect();
+    let items: Vec<String> = list(&interactions["items"], "items").iter().map(|value| item(value, reports)).collect();
     writeln!(out, "pub static ITEM_INTERACTIONS: [ItemInteraction; {}] = [{}];", items.len(), items.join(",")).unwrap();
     let mut waxed = pairs(&interactions["waxed"], "waxed blocks");
     waxed.sort_unstable();
@@ -579,6 +585,11 @@ fn block(value: &Value) -> String {
     )
 }
 
+/// A block sound set may leave a sound out (26.4), extracted as -1.
+fn optional_sound(value: &Value) -> String {
+    u32::try_from(number(value)).map_or("None".to_owned(), |sound| format!("Some({sound})"))
+}
+
 fn state(value: &Value) -> String {
     let fields = list(value, "state fields");
     let [sound, volume, pitch, center, rigid, fluid, fall_sound] = &fields[..] else {
@@ -586,17 +597,30 @@ fn state(value: &Value) -> String {
     };
     format!(
         "StateInteraction {{ place_sound: {}, volume: {}, pitch: {}, center: {}, rigid: {}, fluid: {}, fall_sound: {} }}",
-        number(sound),
+        optional_sound(sound),
         float(volume),
         float(pitch),
         number(center),
         number(rigid),
         number(fluid),
-        number(fall_sound),
+        optional_sound(fall_sound),
     )
 }
 
-fn item(value: &Value) -> String {
+/// Dispense behaviors that 26.3 resolved without its DISPENSER_REGISTRY: dropping, equipping and spawn eggs.
+const UNREGISTERED_DISPENSE_BEHAVIORS: [&str; 3] = ["minecraft:default", "minecraft:equipment", "minecraft:spawn_egg"];
+
+/// Whether 26.3's DISPENSER_REGISTRY would have held the item: its 26.4 dispense_behavior is a special one.
+fn has_registered_dispense_behavior(item_name: &str, reports: &Path) -> bool {
+    let path = item_name.strip_prefix("minecraft:").expect("vanilla items are in the minecraft namespace");
+    let report = crate::read_json(&reports.join(format!("minecraft/components/item/{path}.json")));
+    let behavior = report["components"]["minecraft:dispense_behavior"]
+        .as_str()
+        .unwrap_or_else(|| panic!("{item_name} has a dispense_behavior id"));
+    !UNREGISTERED_DISPENSE_BEHAVIORS.contains(&behavior)
+}
+
+fn item(value: &Value, reports: &Path) -> String {
     let fields = list(value, "item fields");
     let [class, block, wall, attachment, enabled, places_fluid, dispenses, use_class, use_on_class, duration_class, fixed_duration, cleaning, steered, steer_damage, place_sound, name_class, description, destroyed_class, click_class, applies_to_signs, map, banner] = &fields[..] else {
         panic!("an extracted item is [class, block, wall, attachment, enabled, places fluid, dispenses, use, useOn, getUseDuration, fixed duration, cauldron cleaning, steered type, steer damage, place sound, getName, description id, onDestroyed, overrideStackedOnOther, is a sign applicator, is a map, is a banner]");
@@ -635,7 +659,7 @@ fn item(value: &Value) -> String {
         number(attachment),
         flag(enabled),
         flag(places_fluid),
-        flag(dispenses),
+        has_registered_dispense_behavior(text(dispenses), reports),
         text(class) == "SpawnEggItem",
         hooked(&ITEM_USE_RULES, "Item.use", text(use_class)),
         hooked(&ITEM_USE_ON_RULES, "Item.useOn", text(use_on_class)),

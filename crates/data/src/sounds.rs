@@ -6,7 +6,8 @@ const TYPE_MASK: u16 = (1 << 12) - 1;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SoundType {
-    pub step_sound: u32,
+    /// None when the block's sound set has no step sound (26.4 block_sound_set), which plays nothing.
+    pub step_sound: Option<u32>,
     pub volume: f32,
     pub pitch: f32,
 }

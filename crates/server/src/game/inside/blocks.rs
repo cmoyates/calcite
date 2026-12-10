@@ -77,6 +77,20 @@ fn stamps_eggs(insider: &impl Insider, around: &Surroundings, pos: [i32; 3]) -> 
     insider.living() && around.mob_griefing
 }
 
+const ENTITY_TYPES: &str = "minecraft:entity_type";
+const DOES_NOT_BREAK_BRITTLE_ICE: &str = "minecraft:does_not_break_brittle_ice";
+
+/// BrittleIceBlock.shouldEntityIncreaseCracking.
+fn cracks_brittle_ice(insider: &impl Insider, around: &Surroundings, pos: [i32; 3]) -> bool {
+    if !insider.living() || calcite_data::tagged(ENTITY_TYPES, DOES_NOT_BREAK_BRITTLE_ICE, insider.kind() as u32) {
+        return false;
+    }
+    if insider.player() {
+        return !insider.spawn_protected(pos);
+    }
+    around.mob_griefing
+}
+
 pub(super) fn step_on(insider: &mut impl Insider, around: &Surroundings, pos: [i32; 3], state: BlockState) {
     match state.block().step_rule() {
         StepRule::RedstoneOre if !insider.stepping_carefully() => insider.outcome(Outcome::LightOre(pos)),
@@ -85,6 +99,7 @@ pub(super) fn step_on(insider: &mut impl Insider, around: &Surroundings, pos: [i
             let source = insider.vibration_source();
             insider.outcome(Outcome::SensorStep(pos, insider.body().position, source));
         }
+        StepRule::BrittleIce if cracks_brittle_ice(insider, around, pos) => insider.outcome(Outcome::CrackBrittleIce(pos)),
         StepRule::Shrieker => {
             let source = insider.vibration_source();
             insider.outcome(Outcome::Shriek(pos, source));

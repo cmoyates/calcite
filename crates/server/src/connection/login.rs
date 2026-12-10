@@ -1,11 +1,12 @@
 use calcite_protocol::Component;
-use calcite_protocol::crypto::{Cipher, server_hash};
-use calcite_protocol::login::{self, Serverbound};
+use calcite_protocol::login::{self, OPTION_ENCRYPTION, Serverbound};
+use calcite_protocol::session::{self, CommonInfo, Exchange, PeerInfo, SERVER_NAME, Side};
 
 use super::authenticator::{self, Login};
-use super::{Connection, Flow, Phase};
+use super::{Compression, Connection, Flow, Phase};
 use crate::log;
 use crate::messages::{Event, Profile, valid_player_name};
+use calcite_protocol::{Compressor, Decompressor};
 
 const PROTOCOL_ERROR: &str = "Protocol error";
 
@@ -14,6 +15,8 @@ pub enum LoginState {
     Hello,
     Key,
     Authenticating,
+    /// 26.4: waiting for the client's options_applied after apply_options(encryption).
+    ApplyingEncryption,
     Verifying,
     Switching,
 }
@@ -26,8 +29,8 @@ impl Connection<'_> {
         };
         match packet {
             Serverbound::Hello { name, .. } => self.hello(name, state),
-            Serverbound::Key { key, challenge } if state == LoginState::Key => {
-                self.key(&key, &challenge)
+            Serverbound::Key { public_key, signature } if state == LoginState::Key => {
+                self.key(public_key, &signature)
             }
             Serverbound::Key { .. } => self.fail(&illegal_state("Unexpected key packet")),
             Serverbound::CustomQueryAnswer | Serverbound::CookieResponse => {
@@ -38,7 +41,14 @@ impl Connection<'_> {
                 );
                 self.disconnect(&reason)
             }
+            Serverbound::OptionsApplied if state == LoginState::ApplyingEncryption => {
+                self.encryption_applied()
+            }
+            Serverbound::OptionsApplied => {
+                self.fail(&illegal_state("Unexpected acknowledgement packet"))
+            }
             Serverbound::LoginAcknowledged if state == LoginState::Switching => {
+                self.apply_pending_compression();
                 self.start_configuration()
             }
             Serverbound::LoginAcknowledged => {
@@ -71,9 +81,18 @@ impl Connection<'_> {
             return Flow::Close;
         }
         if self.state.online_mode {
-            getrandom::fill(&mut self.challenge).expect("the system random source works");
+            let mut salt = [0u8; 8];
+            getrandom::fill(&mut salt).expect("the system random source works");
+            let common = CommonInfo {
+                protocol_version: calcite_data::PROTOCOL_VERSION,
+                salt: i64::from_be_bytes(salt),
+                authentication_requested: true,
+            };
+            let exchange = Exchange::new(common, Side::A, SERVER_NAME);
+            let request = login::key_request(common.salt, SERVER_NAME, exchange.encoded_public_key(), true)
+                .expect("the server id is short");
+            self.exchange = Some(exchange);
             self.phase = Phase::Login(LoginState::Key);
-            let request = login::encryption_request(self.state.key.public_der(), &self.challenge);
             self.send(&request);
             return Flow::Continue;
         }
@@ -84,29 +103,26 @@ impl Connection<'_> {
         })
     }
 
-    fn key(&mut self, encrypted_secret: &[u8], encrypted_challenge: &[u8]) -> Flow {
-        let key = &self.state.key;
-        let challenge_valid = key
-            .decrypt(encrypted_challenge)
-            .is_some_and(|challenge| challenge == self.challenge);
-        if !challenge_valid {
+    /// ServerLoginPacketListenerImpl.handleKey (26.4): derive the session keys and check the client's digest.
+    fn key(&mut self, public_key: Vec<u8>, signature: &[u8]) -> Flow {
+        let (Some(exchange), Some(client_name)) = (self.exchange.take(), self.requested_name.clone()) else {
+            return self.fail(&illegal_state(PROTOCOL_ERROR));
+        };
+        let Some(keys) = exchange.session_keys(PeerInfo { name: client_name, encoded_key: public_key }) else {
+            return self.fail(&illegal_state(PROTOCOL_ERROR));
+        };
+        if !session::digests_match(&keys.integrity_digest(), signature) {
+            log::warn_from(&log::network_thread(self.id), "Signature mismatch, potential tampering detected!");
             return self.fail(&illegal_state(PROTOCOL_ERROR));
         }
-        let Some(secret) = key.decrypt(encrypted_secret) else {
-            return self.fail(&illegal_state(PROTOCOL_ERROR));
-        };
-        let Some(cipher) = Cipher::new(&secret) else {
-            return self.fail(&illegal_state(PROTOCOL_ERROR));
-        };
-        let server_id = server_hash(&secret, key.public_der());
+        let server_id = keys.authentication_digest();
+        self.pending_cipher = Some(keys.cipher(Side::A));
         self.phase = Phase::Login(LoginState::Authenticating);
-        self.cipher = Some(cipher);
         let (Some(name), Some(commands)) = (self.requested_name.clone(), self.commands.clone())
         else {
             return Flow::Close;
         };
         let login = Login {
-            id: self.id,
             name,
             user_name: self.user_name(),
             server_id,
@@ -118,6 +134,35 @@ impl Connection<'_> {
         match authenticator::spawn(login, self.state, commands) {
             Ok(()) => Flow::Continue,
             Err(error) => self.fail(&format!("java.lang.OutOfMemoryError: {error}")),
+        }
+    }
+
+    /// applyConnectionEncryption: ask the client to turn encryption on.
+    pub(super) fn apply_encryption(&mut self, profile: Profile) -> Flow {
+        self.pending_profile = Some(profile);
+        self.phase = Phase::Login(LoginState::ApplyingEncryption);
+        self.send(&login::apply_options(OPTION_ENCRYPTION));
+        Flow::Continue
+    }
+
+    /// handleOptionsEnabled: encrypt from here on, then verify the profile.
+    fn encryption_applied(&mut self) -> Flow {
+        let (Some(cipher), Some(profile)) = (self.pending_cipher.take(), self.pending_profile.take()) else {
+            return self.fail(&illegal_state("Key not initialized"));
+        };
+        self.cipher = Some(cipher);
+        self.phase = Phase::Login(LoginState::Verifying);
+        self.notify(Event::Verified { id: self.id, profile })
+    }
+
+    /// applyConnectionOptions(compression) on login acknowledgement.
+    fn apply_pending_compression(&mut self) {
+        if let Some(threshold) = self.pending_compression.take() {
+            self.compression = Some(Compression {
+                threshold: usize::try_from(threshold).expect("the game compresses at 0 or more"),
+                compressor: Compressor::default(),
+                decompressor: Decompressor::default(),
+            });
         }
     }
 

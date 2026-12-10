@@ -36,6 +36,8 @@ pub enum RandomTickRule {
     WeatheringChest,
     Speleothem,
     PointedDripstone,
+    /// 26.4 IcicleBlock: melts near light or magma, grows only downward.
+    Icicle,
     RedstoneOre,
     BuddingAmethyst,
     ChorusFlower,

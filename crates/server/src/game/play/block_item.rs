@@ -157,8 +157,9 @@ impl PlayListener {
         }
         let level = &mut shared.world.levels[self.level];
         let sound = placed_state.place_sound();
-        let event = interaction.place_sound.unwrap_or(sound.event);
-        effects.push(level.sound_effect(event, pos, (sound.volume + 1.0) / 2.0, sound.pitch * PLACE_PITCH));
+        if let Some(event) = interaction.place_sound.or(sound.event) {
+            effects.push(level.sound_effect(event, pos, (sound.volume + 1.0) / 2.0, sound.pitch * PLACE_PITCH));
+        }
         level.block_game_event(BLOCK_PLACE, pos, Context::of(Some(self.vibration_source()), Some(placed_state)));
         level.drain_events(&mut effects);
         self.apply_effects(commands, effects);

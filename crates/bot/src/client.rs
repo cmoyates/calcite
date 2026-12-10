@@ -21,6 +21,8 @@ pub struct Client {
     compressor: Compressor,
     decompressor: Decompressor,
     cipher: Option<Cipher>,
+    pending_cipher: Option<Cipher>,
+    pending_threshold: Option<usize>,
 }
 
 impl Client {
@@ -34,6 +36,8 @@ impl Client {
             compressor: Compressor::default(),
             decompressor: Decompressor::default(),
             cipher: None,
+            pending_cipher: None,
+            pending_threshold: None,
         })
     }
 
@@ -41,10 +45,31 @@ impl Client {
         self.threshold = Some(threshold);
     }
 
-    pub fn enable_encryption(&mut self, secret: &[u8]) -> io::Result<()> {
-        let cipher = Cipher::new(secret)
-            .ok_or_else(|| io::Error::new(ErrorKind::InvalidInput, "secrets are 16 bytes"))?;
-        self.cipher = Some(cipher);
+    /// Holds the session cipher until the server's apply_options.
+    pub fn expect_encryption(&mut self, cipher: Cipher) {
+        self.pending_cipher = Some(cipher);
+    }
+
+    /// Answers apply_options: options_applied goes out in the clear, then the streams encrypt.
+    pub fn apply_options(&mut self) -> io::Result<()> {
+        self.send(&calcite_protocol::login::options_applied())?;
+        if let Some(cipher) = self.pending_cipher.take() {
+            self.cipher = Some(cipher);
+        }
+        Ok(())
+    }
+
+    /// Notes setup_compression's threshold; it applies once login is acknowledged.
+    pub fn expect_compression(&mut self, threshold: usize) {
+        self.pending_threshold = Some(threshold);
+    }
+
+    /// Sends login_acknowledged, then compresses if the server announced it.
+    pub fn acknowledge_login(&mut self) -> io::Result<()> {
+        self.send(&calcite_protocol::login::login_acknowledged())?;
+        if let Some(threshold) = self.pending_threshold.take() {
+            self.threshold = Some(threshold);
+        }
         Ok(())
     }
 

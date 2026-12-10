@@ -45,7 +45,8 @@ const BLOCK_DESTROY: &str = "minecraft:block_destroy";
 const WATERLOGGED: &str = "waterlogged";
 const ANVIL_LANDS: i32 = 1031;
 const ANVIL_BREAKS: i32 = 1029;
-const SPELEOTHEM_LANDINGS: [(&str, i32); 2] = [("minecraft:pointed_dripstone", 1045), ("minecraft:sulfur_spike", 1052)];
+const SPELEOTHEM_LANDINGS: [(&str, i32); 3] =
+    [("minecraft:pointed_dripstone", 1045), ("minecraft:sulfur_spike", 1052), ("minecraft:icicle", 1055)];
 
 pub struct FallingState {
     pub state: BlockState,

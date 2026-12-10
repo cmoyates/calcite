@@ -3,7 +3,7 @@ use std::mem;
 use std::net::SocketAddr;
 
 use calcite_protocol::Component;
-use calcite_protocol::login::login_finished;
+use calcite_protocol::login::{OPTION_COMPRESSION, login_finished};
 
 
 use super::{Shared, translatable};
@@ -103,6 +103,8 @@ impl LoginListener {
             &profile.name,
             &profile.properties,
             shared.session_id(),
+            // 26.4: login_finished names the options both sides apply on acknowledgement.
+            if shared.settings.compression_threshold >= 0 { OPTION_COMPRESSION } else { 0 },
         )
         .expect("player names are at most 16 characters");
         let _ = commands.send(Command::FinishLogin(finished));

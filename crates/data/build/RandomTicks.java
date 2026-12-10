@@ -2,6 +2,7 @@ import java.io.BufferedWriter;
 import java.io.IOException;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -114,14 +115,34 @@ public class RandomTicks {
         return BuiltInRegistries.BLOCK.getId((Block) method.invoke(null, block.defaultBlockState()));
     }
 
+    // 26.4 dropped TreeGrower names and its GROWERS map: a grower is named by its TreeGrower constant, lowercased (OAK → oak).
+    static List<TreeGrower> vanillaGrowers() throws ReflectiveOperationException {
+        List<TreeGrower> growers = new ArrayList<>();
+        for (Field constant : TreeGrower.class.getFields()) {
+            if (Modifier.isStatic(constant.getModifiers()) && constant.getType() == TreeGrower.class) {
+                growers.add((TreeGrower) constant.get(null));
+            }
+        }
+        return growers;
+    }
+
+    static String growerName(TreeGrower grower) throws ReflectiveOperationException {
+        for (Field constant : TreeGrower.class.getFields()) {
+            if (Modifier.isStatic(constant.getModifiers()) && constant.get(null) == grower) {
+                return constant.getName().toLowerCase(java.util.Locale.ROOT);
+            }
+        }
+        throw new IllegalStateException("unnamed tree grower " + grower);
+    }
+
     static String growers() throws ReflectiveOperationException {
         StringBuilder growers = new StringBuilder();
-        for (TreeGrower grower : ((Map<String, TreeGrower>) field(null, TreeGrower.class, "GROWERS")).values()) {
+        for (TreeGrower grower : vanillaGrowers()) {
             if (growers.length() > 0) {
                 growers.append(',');
             }
             ResourceKey<?> shortest = (ResourceKey<?>) field(grower, TreeGrower.class, "shortestTreeType");
-            growers.append('[').append(quote((String) field(grower, TreeGrower.class, "name")));
+            growers.append('[').append(quote(growerName(grower)));
             growers.append(',').append(features(grower, "trees"));
             growers.append(',').append(features(grower, "megaTrees"));
             growers.append(',').append(features(grower, "flowerTrees"));
@@ -175,7 +196,7 @@ public class RandomTicks {
             } else if (block instanceof LayeredCauldronBlock) {
                 name = ((Biome.Precipitation) field(block, LayeredCauldronBlock.class, "precipitationType")).getSerializedName();
             } else if (block instanceof SaplingBlock) {
-                name = (String) field(field(block, SaplingBlock.class, "treeGrower"), TreeGrower.class, "name");
+                name = growerName((TreeGrower) field(block, SaplingBlock.class, "treeGrower"));
             } else if (block instanceof CoralBlock || block instanceof CoralPlantBlock || block instanceof CoralFanBlock || block instanceof CoralWallFanBlock) {
                 numbers.add(BuiltInRegistries.BLOCK.getId((Block) field(block, block.getClass(), "deadBlock")));
             } else if (block instanceof NyliumBlock) {

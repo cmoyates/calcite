@@ -16,6 +16,7 @@ const CHIPPED_ANVIL: &str = "minecraft:chipped_anvil";
 const DAMAGED_ANVIL: &str = "minecraft:damaged_anvil";
 const FACING: &str = "facing";
 const POINTED_DRIPSTONE: &str = "minecraft:pointed_dripstone";
+const ICICLE: &str = "minecraft:icicle";
 const SULFUR_SPIKE: &str = "minecraft:sulfur_spike";
 const CRACK_BASE: f32 = 0.05;
 const CRACK_PER_BLOCK: f32 = 0.05;
@@ -34,7 +35,7 @@ pub struct Hurting {
 
 
 fn is_speleothem(block: Block) -> bool {
-    matches!(block.name(), POINTED_DRIPSTONE | SULFUR_SPIKE)
+    matches!(block.name(), POINTED_DRIPSTONE | SULFUR_SPIKE | ICICLE)
 }
 
 fn damage_type(block: Block) -> usize {

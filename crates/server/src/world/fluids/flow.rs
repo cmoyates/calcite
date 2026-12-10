@@ -60,7 +60,7 @@ impl Level {
         if fluid.is_empty() {
             return 0.0;
         }
-        if fluid.kind().is_same(self.fluid(Direction::Up.relative(pos)).kind()) { 1.0 } else { fluid.own_height() }
+        if fluid.kind() == self.fluid(Direction::Up.relative(pos)).kind() { 1.0 } else { fluid.own_height() }
     }
 
     fn spread(&mut self, kind: FluidType, pos: Pos, state: BlockState, fluid: FluidState) {

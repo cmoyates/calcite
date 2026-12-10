@@ -81,6 +81,7 @@ pub enum ShapeClass {
     NetherPortal,
     Repeater,
     RedstoneWire,
+    Jukebox,
 }
 
 pub fn shape_classes(block: Block) -> &'static [ShapeClass] {

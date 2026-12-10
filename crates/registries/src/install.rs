@@ -92,10 +92,16 @@ pub fn vanilla_registries() -> &'static [LoadedRegistry] {
     static LOADED: OnceLock<Vec<LoadedRegistry>> = OnceLock::new();
     LOADED.get_or_init(|| {
         let source = VanillaSource { version: VERSION_ID.to_owned() };
-        let Ok(registries) = load(&source, &WORLD_REGISTRIES, plain) else {
-            panic!("the vanilla pack's world registries load");
-        };
-        registries
+        match load(&source, &WORLD_REGISTRIES, plain) {
+            Ok(registries) => registries,
+            Err(errors) => {
+                let shown: Vec<String> = errors
+                    .iter()
+                    .map(|error| format!("{} {}: {}", error.registry, error.element, error.exception.join(" | ")))
+                    .collect();
+                panic!("the vanilla pack's world registries load:\n{}", shown.join("\n"))
+            }
+        }
     })
 }
 

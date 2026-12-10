@@ -11,7 +11,6 @@ use crate::connection;
 use crate::log;
 use crate::messages::EventSender;
 use crate::registry_sync::RegistrySync;
-use crate::server_key::ServerKey;
 use crate::services::Services;
 use crate::status::StatusBoard;
 
@@ -35,7 +34,6 @@ pub struct NetworkState {
     pub live: Arc<LiveFlags>,
     pub online_mode: bool,
     pub prevent_proxy_connections: bool,
-    pub key: ServerKey,
     pub services: Arc<Services>,
     pub log_ips: bool,
     pub read_timeout: Duration,

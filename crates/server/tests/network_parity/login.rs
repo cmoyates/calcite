@@ -241,24 +241,28 @@ fn converse((address, services): Target, scenario: &Scenario) -> Vec<String> {
         let mut reader = Reader::new(&packet);
         let id = reader.varint().expect("packet id");
         let shown = match (state, id) {
-            (State::Login, login_out::HELLO) => {
+            (State::Login, login_out::KEY) => {
                 online::answer(&mut client, &packet, scenario.key, services)
             }
-            (State::Login, login_out::LOGIN_COMPRESSION) => {
+            (State::Login, login_out::APPLY_OPTIONS) => {
+                client.apply_options().expect("options applied");
+                hex(&packet)
+            }
+            (State::Login, login_out::SETUP_COMPRESSION) => {
                 let threshold = reader.varint().expect("threshold");
-                client.enable_compression(usize::try_from(threshold).expect("threshold"));
+                client.expect_compression(usize::try_from(threshold).expect("threshold"));
                 hex(&packet)
             }
             (State::Login, login_out::LOGIN_FINISHED) => {
                 send_all(&mut client, &scenario.before_acknowledging);
                 if scenario.acknowledge {
-                    client
-                        .send(&login::login_acknowledged())
-                        .expect("acknowledgement sent");
+                    client.acknowledge_login().expect("acknowledgement sent");
                     state = State::Configuration;
                     send_all(&mut client, &scenario.configuration);
                 }
-                hex(&packet[..packet.len() - SESSION_ID_LENGTH])
+                // 26.4: the session id is followed by the options byte; drop only the (random) id.
+                let options_at = packet.len() - 1;
+                hex(&[&packet[..options_at - SESSION_ID_LENGTH], &packet[options_at..]].concat())
             }
             (State::Configuration, configuration_out::KEEP_ALIVE) => continue,
             (State::Configuration, configuration_out::SELECT_KNOWN_PACKS) => {
