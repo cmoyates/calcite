@@ -97,21 +97,27 @@ fn read_parser(reader: &mut Reader) -> String {
     let name = registry(ARGUMENT_TYPES)
         .and_then(|types| types.name_of(id))
         .expect("parsers come from the registry");
+    // 26.4 argument stream codecs (SerializableArgumentTypes).
     let properties = match name {
-        "brigadier:float" | "brigadier:integer" => bounds(reader, |reader| {
+        "minecraft:float" | "minecraft:integer" | "minecraft:time" => bounds(reader, |reader| {
             format!("{:x}", reader.i32().expect("bound"))
         }),
-        "brigadier:double" | "brigadier:long" => bounds(reader, |reader| {
+        "minecraft:double" | "minecraft:long" => bounds(reader, |reader| {
             format!("{:x}", reader.i64().expect("bound"))
         }),
-        "brigadier:string" => reader.varint().expect("string kind").to_string(),
-        "minecraft:entity" | "minecraft:score_holder" => reader.u8().expect("flags").to_string(),
-        "minecraft:time" => reader.i32().expect("minimum").to_string(),
-        "minecraft:resource"
-        | "minecraft:resource_key"
-        | "minecraft:resource_or_tag"
-        | "minecraft:resource_or_tag_key"
-        | "minecraft:resource_selector" => reader.identifier().expect("registry"),
+        "minecraft:entity" | "minecraft:score_holder" | "minecraft:vec2" | "minecraft:vec3" => {
+            reader.u8().expect("flags").to_string()
+        }
+        "minecraft:resource" | "minecraft:resource_or_tag" | "minecraft:resource_selector" => {
+            reader.identifier().expect("registry")
+        }
+        // ValidatableArgument: the context key set, by registry id.
+        "minecraft:loot_table"
+        | "minecraft:loot_predicate"
+        | "minecraft:loot_modifier"
+        | "minecraft:context_int_provider"
+        | "minecraft:context_float_provider"
+        | "minecraft:slot_source" => reader.varint().expect("context key set").to_string(),
         _ => String::new(),
     };
     format!("{name}({properties})")

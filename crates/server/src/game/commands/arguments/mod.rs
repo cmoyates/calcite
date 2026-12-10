@@ -174,40 +174,30 @@ fn bound<T: std::str::FromStr>(node: &CommandNodeData, key: &str, default: T) ->
 impl Parser {
     pub fn from_data(node: &CommandNodeData) -> Result<Parser, String> {
         Ok(match node.parser {
-            "brigadier:bool" => Parser::Bool,
-            "brigadier:integer" => Parser::Integer {
+            // 26.4 renamed the brigadier parsers and split strings into one parser per kind.
+            "minecraft:bool" => Parser::Bool,
+            "minecraft:integer" => Parser::Integer {
                 min: bound(node, "min", i32::MIN)?,
                 max: bound(node, "max", i32::MAX)?,
             },
-            "brigadier:long" => Parser::Long {
+            "minecraft:long" => Parser::Long {
                 min: bound(node, "min", i64::MIN)?,
                 max: bound(node, "max", i64::MAX)?,
             },
-            "brigadier:float" => Parser::Float {
+            "minecraft:float" => Parser::Float {
                 min: bound(node, "min", -f32::MAX)?,
                 max: bound(node, "max", f32::MAX)?,
             },
-            "brigadier:double" => Parser::Double {
+            "minecraft:double" => Parser::Double {
                 min: bound(node, "min", -f64::MAX)?,
                 max: bound(node, "max", f64::MAX)?,
             },
-            "brigadier:string" => Parser::String(match node.property("type") {
-                Some("word") => StringKind::Word,
-                Some("phrase") => StringKind::Phrase,
-                Some("greedy") => StringKind::Greedy,
-                other => return Err(format!("{} has an unknown string type {other:?}", node.name)),
-            }),
+            "minecraft:word" => Parser::String(StringKind::Word),
+            "minecraft:quoted_string" => Parser::String(StringKind::Phrase),
+            "minecraft:greedy_string" => Parser::String(StringKind::Greedy),
             "minecraft:entity" => Parser::Entity {
-                single: match node.property("amount") {
-                    Some("single") => true,
-                    Some("multiple") => false,
-                    other => return Err(format!("{} has an unknown entity amount {other:?}", node.name)),
-                },
-                players_only: match node.property("type") {
-                    Some("players") => true,
-                    Some("entities") => false,
-                    other => return Err(format!("{} has an unknown entity type {other:?}", node.name)),
-                },
+                single: flag(node, "single_result")?,
+                players_only: flag(node, "players_only")?,
             },
             "minecraft:game_profile" => Parser::GameProfile,
             "minecraft:message" => Parser::Message,
@@ -226,6 +216,13 @@ impl Parser {
                 let registry = node
                     .property("registry")
                     .ok_or_else(|| format!("{} has no registry", node.name))?;
+                // 26.4 folded resource_key into resource; recipes, advancements and worldgen keys keep their parsers.
+                match registry {
+                    RECIPES => return Ok(Parser::RecipeKey),
+                    ADVANCEMENTS => return Ok(Parser::AdvancementKey),
+                    registry if worldgen_keys::known_key(registry) => return Ok(Parser::WorldgenKey { registry }),
+                    _ => {}
+                }
                 match resource_entries(registry) {
                     Some(entries) => Parser::Resource { registry, entries },
                     None => return Err(unknown_registry(node, registry)),
@@ -235,6 +232,10 @@ impl Parser {
                 let registry = node
                     .property("registry")
                     .ok_or_else(|| format!("{} has no registry", node.name))?;
+                // 26.4 folded resource_or_tag_key into resource_or_tag.
+                if worldgen_keys::known(registry) {
+                    return Ok(Parser::ResourceOrTagKey { registry });
+                }
                 match resource_entries(registry) {
                     Some(entries) => Parser::ResourceOrTag { registry, entries },
                     None => return Err(unknown_registry(node, registry)),
@@ -244,17 +245,7 @@ impl Parser {
                 Some(registry) if registry == resource_selector::TEST_INSTANCES => Parser::ResourceSelector { registry },
                 other => return Err(unknown_registry(node, other.unwrap_or_default())),
             },
-            "minecraft:resource_or_tag_key" => match node.property("registry") {
-                Some(registry) if worldgen_keys::known(registry) => Parser::ResourceOrTagKey { registry },
-                other => return Err(unknown_registry(node, other.unwrap_or_default())),
-            },
-            "minecraft:resource_key" => match node.property("registry") {
-                Some(RECIPES) => Parser::RecipeKey,
-                Some(ADVANCEMENTS) => Parser::AdvancementKey,
-                Some(registry) if worldgen_keys::known_key(registry) => Parser::WorldgenKey { registry },
-                other => return Err(unknown_registry(node, other.unwrap_or_default())),
-            },
-            "minecraft:vec3" if node.property("center") == Some("false") => Parser::Coordinates(CoordinateType::Offset),
+            "minecraft:vec3" if node.property("auto_center") == Some("false") => Parser::Coordinates(CoordinateType::Offset),
             "minecraft:vec3" => Parser::Coordinates(CoordinateType::Vec3),
             "minecraft:block_pos" => Parser::Coordinates(CoordinateType::BlockPos),
             "minecraft:column_pos" => Parser::Coordinates(CoordinateType::ColumnPos),
@@ -267,11 +258,7 @@ impl Parser {
             "minecraft:objective" => Parser::Objective,
             "minecraft:objective_criteria" => Parser::Criteria,
             "minecraft:score_holder" => Parser::ScoreHolder {
-                multiple: match node.property("amount") {
-                    Some("multiple") => true,
-                    Some("single") => false,
-                    other => return Err(format!("{} has an unknown score holder amount {other:?}", node.name)),
-                },
+                multiple: flag(node, "multiple")?,
             },
             "minecraft:scoreboard_slot" => Parser::ScoreboardSlot,
             "minecraft:operation" => Parser::Operation,
@@ -418,6 +405,15 @@ fn parse_component(reader: &mut StringReader) -> Result<Component, CommandError>
 
 fn unknown_registry(node: &CommandNodeData, registry: &str) -> String {
     format!("{} reads the unknown registry {registry}", node.name)
+}
+
+/// A boolean argument property (26.4 writes them as JSON booleans).
+fn flag(node: &CommandNodeData, property: &str) -> Result<bool, String> {
+    match node.property(property) {
+        Some("true") => Ok(true),
+        Some("false") => Ok(false),
+        other => Err(format!("{} has an unknown {property} {other:?}", node.name)),
+    }
 }
 
 pub fn resource_entries(registry: &str) -> Option<&'static [&'static str]> {
