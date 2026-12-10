@@ -1,7 +1,7 @@
 use sha2::{Digest, Sha256};
 
 use crate::biome::{Biome, biome_names};
-use crate::chunk::{ChunkBiomes, ProtoChunk, SECTION_QUARTS};
+use crate::chunk::{ChunkBiomes, ProtoChunk, SECTION_QUARTS, SectionBiomes};
 
 const MULTIPLIER: i64 = 6_364_136_223_846_793_005;
 const INCREMENT: i64 = 1_442_695_040_888_963_407;
@@ -75,6 +75,66 @@ impl BiomeRegion {
         let [x, y, z] = zoomed_quart([x, y, z], self.zoom_seed);
         self.noise_biome(x, y, z)
     }
+}
+
+/// 26.4's biomes step (ChunkStatusTasks.upscaleBiomes through CachedChunkBiomeResolver.fillSection): each section's
+/// block biomes, zoomed from the noise biomes of the chunk and its neighbours. A section whose 6³ quart neighbourhood
+/// holds one biome is that biome; otherwise each 4³ interpolation cell whose 8 corners agree is filled whole, and the
+/// rest is zoomed block by block, which is what BiomeManager.getBiome gives.
+pub fn upscale_biomes(region: &BiomeRegion, chunk: &mut ProtoChunk) {
+    let [min_quart_x, min_quart_z] = [chunk.x() << 2, chunk.z() << 2];
+    let (min_x, min_z) = (chunk.x() << 4, chunk.z() << 4);
+    for section in 0..chunk.section_count() {
+        let min_y = chunk.section_y(section);
+        let min_quart_y = min_y >> 2;
+        // Margin coordinates: 0 is the quart before the chunk's (or section's) first one.
+        let noise = |x: i32, y: i32, z: i32| region.noise_biome(min_quart_x - 1 + x, min_quart_y - 1 + y, min_quart_z - 1 + z);
+        let mut seen: Vec<Biome> = Vec::with_capacity(1);
+        for x in 0..6 {
+            for z in 0..6 {
+                for y in 0..6 {
+                    let biome = noise(x, y, z);
+                    if !seen.contains(&biome) {
+                        seen.push(biome);
+                    }
+                }
+            }
+        }
+        let bits = crate::chunk::ceil_log2(seen.len());
+        let mut biomes = SectionBiomes::with_bits(noise(1, 1, 1), bits);
+        if seen.len() > 1 {
+            for quart_x in 0..5 {
+                let (from_x, to_x) = interpolation_cell(quart_x);
+                for quart_z in 0..5 {
+                    let (from_z, to_z) = interpolation_cell(quart_z);
+                    for quart_y in 0..5 {
+                        let (from_y, to_y) = interpolation_cell(quart_y);
+                        let corner = noise(quart_x, quart_y, quart_z);
+                        let uniform = (0..8).all(|corner_index| {
+                            noise(quart_x + (corner_index >> 2 & 1), quart_y + (corner_index >> 1 & 1), quart_z + (corner_index & 1)) == corner
+                        });
+                        if uniform {
+                            biomes.fill([from_x, from_y, from_z], [to_x, to_y, to_z], corner);
+                        } else {
+                            for x in from_x..=to_x {
+                                for z in from_z..=to_z {
+                                    for y in from_y..=to_y {
+                                        biomes.set(x, y, z, region.biome(min_x + x, min_y + y, min_z + z));
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        chunk.set_section_biomes(section, biomes);
+    }
+}
+
+/// getInterpolationCellStart and getInterpolationCellEnd: the blocks within 2 of a quart's corner, inside the section.
+fn interpolation_cell(quart: i32) -> (i32, i32) {
+    ((quart * 4 - 2).max(0), (quart * 4 + 2).min(16) - 1)
 }
 
 #[derive(Clone, PartialEq, Eq)]

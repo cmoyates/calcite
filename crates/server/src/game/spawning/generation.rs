@@ -41,12 +41,8 @@ impl GenerationSpace<'_> {
 }
 
 impl AttributeBiomes for GenerationSpace<'_> {
-    fn attribute_noise_biome(&self, [x, y, z]: [i32; 3]) -> Option<u32> {
-        Some(u32::from(self.spawn.biomes.noise_biome(x, y, z)))
-    }
-
-    fn biome_seed(&self) -> i64 {
-        self.spawn.level.biome_seed
+    fn attribute_biome(&self, [x, y, z]: [i32; 3]) -> Option<u32> {
+        Some(u32::from(self.spawn.biomes.biome(x, y, z)))
     }
 }
 

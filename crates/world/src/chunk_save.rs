@@ -64,7 +64,10 @@ fn sections(chunk: &Chunk, dimension: &DimensionType) -> Vec<Tag> {
         let mut section = Compound::new();
         if let Some(blocks) = light_index.checked_sub(1).and_then(|index| chunk.sections.get(index)) {
             section.insert("block_states".to_owned(), Tag::Compound(block_states(&blocks.blocks)));
-            section.insert("biomes".to_owned(), Tag::Compound(biomes(&blocks.biomes)));
+            section.insert("biomes".to_owned(), Tag::Compound(biomes(&blocks.biomes, Kind::Biomes)));
+            if let Some(noise_biomes) = &blocks.noise_biomes {
+                section.insert("noise_biomes".to_owned(), Tag::Compound(biomes(noise_biomes, Kind::NoiseBiomes)));
+            }
         }
         if let Some(Some(light)) = chunk.block_light.get(light_index) {
             section.insert("BlockLight".to_owned(), light_array(light.as_slice()));
@@ -97,9 +100,9 @@ fn block_states(container: &Container) -> Compound {
     })
 }
 
-fn biomes(container: &Container) -> Compound {
+fn biomes(container: &Container, kind: Kind) -> Compound {
     let names = biome_registry();
-    packed(container, Kind::Biomes, |id| {
+    packed(container, kind, |id| {
         Tag::String(names.get(id as usize).copied().unwrap_or_default().to_owned())
     })
 }

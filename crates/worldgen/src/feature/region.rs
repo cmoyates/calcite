@@ -3,7 +3,7 @@ use std::sync::OnceLock;
 use calcite_data::{Block, BlockState, poi_type_of_state};
 
 use crate::biome::Biome;
-use crate::biome_manager::BiomeRegion;
+use crate::biome_manager::BiomeMask;
 use crate::block_entity::BlockEntity;
 use crate::chunk::{ChunkEntity, HeightmapKind, ProtoChunk};
 use crate::feature::traits::{Fluid, FluidKind, fluid};
@@ -52,7 +52,8 @@ pub struct Region<'a> {
     height: i32,
     sea_level: i32,
     seed: i64,
-    biomes: BiomeRegion,
+    /// The center chunk's palette biomes (26.4 generateFeatures: chunk.collectBiomesInPalette).
+    possible_biomes: BiomeMask,
     generation: Generation,
     legacy: bool,
     level_random: Option<AnyRandom>,
@@ -67,7 +68,7 @@ impl<'a> Region<'a> {
         let center = [chunks[4].x(), chunks[4].z()];
         let generation = shape.generation(chunks[4].min_y(), chunks[4].height());
         let sea_level = shape.sea_level;
-        let biomes = BiomeRegion::new(seed, std::array::from_fn(|index| &chunks[index]));
+        let possible_biomes = BiomeMask::of(chunks[4].biomes_in_palette());
         let (min_y, height) = (chunks[4].min_y(), chunks[4].height());
         Region {
             chunks,
@@ -77,7 +78,7 @@ impl<'a> Region<'a> {
             height,
             sea_level,
             seed,
-            biomes,
+            possible_biomes,
             generation,
             legacy: shape.legacy_random_source,
             level_random: None,
@@ -186,12 +187,16 @@ impl<'a> Region<'a> {
         }
     }
 
-    pub fn possible_biomes(&self) -> &crate::biome_manager::BiomeMask {
-        self.biomes.possible_biomes()
+    pub fn possible_biomes(&self) -> &BiomeMask {
+        &self.possible_biomes
     }
 
+    /// 26.4 WorldGenRegion.getBiome: the stored block biome of the region chunk holding the column.
     pub fn biome(&self, [x, y, z]: [i32; 3]) -> Biome {
-        self.biomes.biome(x, y, z)
+        match self.index([x, 0, z]) {
+            Some(index) => self.chunks[index].block_biome(x, y, z),
+            None => panic!("the biome at {x},{z} is outside the region"),
+        }
     }
 
     pub fn ensure_can_write(&self, position: [i32; 3]) -> bool {

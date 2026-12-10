@@ -3,14 +3,17 @@ use calcite_nbt::{Compound, Tag};
 #[derive(Clone, Copy)]
 pub enum Kind {
     Blocks,
+    /// 26.4 section biomes, one per block (Strategy.createForBiomes).
     Biomes,
+    /// One biome per 4³ quart (Strategy.createForNoiseBiomes): 26.3's section biomes, 26.4's proto noise biomes.
+    NoiseBiomes,
 }
 
 impl Kind {
     pub fn entry_count(self) -> usize {
         match self {
-            Kind::Blocks => 4096,
-            Kind::Biomes => 64,
+            Kind::Blocks | Kind::Biomes => 4096,
+            Kind::NoiseBiomes => 64,
         }
     }
 
@@ -18,16 +21,14 @@ impl Kind {
         let bits = ceil_log2(palette_size);
         match (self, bits) {
             (_, 0) => (0, false),
-            (Kind::Blocks, 1..=4) => (4, false),
-            (Kind::Blocks, 5..=8) | (Kind::Biomes, 1..=3) => (bits, false),
-            _ => (global_bits, true),
+            _ => self.resized_bits(bits, global_bits),
         }
     }
 
     fn resized_bits(self, bits: u8, global_bits: u8) -> (u8, bool) {
         match (self, bits) {
             (Kind::Blocks, 1..=4) => (4, false),
-            (Kind::Blocks, 5..=8) | (Kind::Biomes, 1..=3) => (bits, false),
+            (Kind::Blocks, 5..=8) | (Kind::Biomes, 1..=8) | (Kind::NoiseBiomes, 1..=3) => (bits, false),
             _ => (global_bits, true),
         }
     }

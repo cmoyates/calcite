@@ -296,6 +296,12 @@ impl Worldgen {
             let source = source_of(&noise.biomes);
             self.with_caches(level, |last, _| source.create_blended_biomes(&noise.state, blender, chunk, last));
         }
+        chunk.set_status(calcite_worldgen::ChunkStatus::NoiseBiomes);
+    }
+
+    /// 26.4 upscaleBiomes: block biomes from the 3x3 chunks' noise biomes.
+    pub fn upscale_biomes(&self, region: &BiomeRegion, chunk: &mut ProtoChunk) {
+        calcite_worldgen::upscale_biomes(region, chunk);
         chunk.set_status(calcite_worldgen::ChunkStatus::Biomes);
     }
 

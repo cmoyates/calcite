@@ -1,7 +1,6 @@
 use calcite_lighting::LightLayer;
 use calcite_world::HeightmapKind;
 use calcite_worldgen::Biome;
-use calcite_worldgen::biome_manager::remembered_zoomed_quart;
 use calcite_worldgen::feature::defs::biome_features;
 use calcite_worldgen::temperature::warm_enough_to_rain;
 
@@ -34,18 +33,16 @@ impl Level {
     }
 
     pub fn biome_at(&self, pos: Pos) -> Option<Biome> {
-        let [x, y, z] = remembered_zoomed_quart(pos, self.biome_seed);
-        let chunk = self.loaded_chunk(x >> 2, z >> 2)?;
-        Biome::try_from(chunk.noise_biome([x, y, z])).ok()
+        Biome::try_from(self.biome_id(pos)?).ok()
     }
 
     pub fn level_biome(&self, pos: Pos) -> Option<u32> {
-        self.attribute_noise_biome(remembered_zoomed_quart(pos, self.biome_seed))
+        self.attribute_biome(pos)
     }
 
+    /// A loaded chunk's stored block biome (26.4 ChunkAccess.getBiome).
     pub fn biome_id(&self, pos: Pos) -> Option<u32> {
-        let [x, y, z] = remembered_zoomed_quart(pos, self.biome_seed);
-        Some(self.loaded_chunk(x >> 2, z >> 2)?.noise_biome([x, y, z]))
+        Some(self.loaded_chunk(pos[0] >> 4, pos[2] >> 4)?.biome(pos))
     }
 
     pub fn precipitation(&self, biome: Biome, pos: Pos) -> Precipitation {

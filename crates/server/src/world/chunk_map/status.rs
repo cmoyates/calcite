@@ -10,6 +10,7 @@ pub enum ChunkStatus {
     Empty,
     StructureStarts,
     StructureReferences,
+    NoiseBiomes,
     Biomes,
     Terrain,
     Features,
@@ -20,10 +21,11 @@ pub enum ChunkStatus {
 }
 
 impl ChunkStatus {
-    pub const ALL: [ChunkStatus; 10] = [
+    pub const ALL: [ChunkStatus; 11] = [
         ChunkStatus::Empty,
         ChunkStatus::StructureStarts,
         ChunkStatus::StructureReferences,
+        ChunkStatus::NoiseBiomes,
         ChunkStatus::Biomes,
         ChunkStatus::Terrain,
         ChunkStatus::Features,

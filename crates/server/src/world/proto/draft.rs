@@ -3,7 +3,7 @@ use calcite_nbt::{Compound, Tag};
 use calcite_worldgen::blending::OldArea;
 use calcite_worldgen::block_entity::BlockEntity;
 use calcite_worldgen::ticks::{Tick, Ticks};
-use calcite_worldgen::chunk::{Section as RawSection, SectionPalette};
+use calcite_worldgen::chunk::{SectionBiomes, SectionPalette};
 use calcite_worldgen::{ChunkBiomes, ChunkStatus as RawStatus, HeightmapKind, ProtoChunk};
 use calcite_world::{Chunk, Container, ContainerKind, HeightPacking, Palette, biome_registry, ceil_log2};
 
@@ -34,9 +34,14 @@ impl Draft {
                 }
                 Palette::Global => raw.load_section_blocks(index, Vec::new(), blocks.bits, |slot| blocks.get(slot)),
             }
-            for slot in 0..64 {
-                let [x, y, z] = unpack_quart(slot);
-                raw.set_biome(index, x, y, z, section.biomes.get(slot) as u16);
+            if let Some(noise_biomes) = &section.noise_biomes {
+                for slot in 0..64 {
+                    let [x, y, z] = unpack_quart(slot);
+                    raw.set_biome(index, x, y, z, noise_biomes.get(slot) as u16);
+                }
+            }
+            if proto.status >= ChunkStatus::Biomes {
+                raw.set_section_biomes(index, section_biomes(&section.biomes));
             }
         }
         for kind in Heightmap::ALL {
@@ -78,12 +83,18 @@ impl Draft {
         self.raw.biomes()
     }
 
+    /// A chunk's noise biomes, for a neighbour's biome region. A chunk past features keeps none: like 26.4's
+    /// BlendingData, the block biome 2 into each quart stands in.
     pub fn biomes_only(chunk: &Chunk) -> ChunkBiomes {
         let mut biomes = ChunkBiomes::new(chunk.x, chunk.z, chunk.min_y, chunk.sections.len() as i32 * 16);
         for (index, section) in chunk.sections.iter().enumerate() {
             for slot in 0..64 {
                 let [x, y, z] = unpack_quart(slot);
-                biomes.set(index, x, y, z, section.biomes.get(slot) as u16);
+                let biome = match &section.noise_biomes {
+                    Some(noise_biomes) => noise_biomes.get(slot),
+                    None => section.biomes.get((((y * 4 + 2) << 8) | ((z * 4 + 2) << 4) | (x * 4 + 2)) as usize),
+                };
+                biomes.set(index, x, y, z, biome as u16);
             }
         }
         biomes
@@ -108,17 +119,23 @@ impl Draft {
                     Container::from_ids(ContainerKind::Blocks, Palette::Global, block_bits, |slot| u32::from(states[slot].id()))
                 }
             });
-            if biomes_changed(&section.biomes, source) {
-                section.biomes = Container::single(first_palette_value(&section.biomes));
+            // ChunkStatusTasks.dropNoiseBiomes: a chunk keeps its noise biomes from noise_biomes until features.
+            section.noise_biomes = (proto.status >= ChunkStatus::NoiseBiomes && proto.status < ChunkStatus::Features).then(|| {
+                // PalettedContainer.fromInitializer: x, then y, then z.
+                let mut noise_biomes = Container::single(u32::from(source.biome(0, 0, 0)));
                 for x in 0..QUARTS {
                     for y in 0..QUARTS {
                         for z in 0..QUARTS {
                             let biome = source.biome(x as i32, y as i32, z as i32);
                             let slot = (y * QUARTS + z) * QUARTS + x;
-                            section.biomes.get_and_set(ContainerKind::Biomes, biome_bits, slot, u32::from(biome));
+                            noise_biomes.get_and_set(ContainerKind::NoiseBiomes, biome_bits, slot, u32::from(biome));
                         }
                     }
                 }
+                noise_biomes
+            });
+            if let Some(block_biomes) = source.block_biomes() {
+                section.biomes = biome_container(block_biomes);
             }
         }
         if proto.status >= ChunkStatus::Terrain {
@@ -149,24 +166,28 @@ impl Draft {
     }
 }
 
-fn biomes_changed(biomes: &Container, source: &RawSection) -> bool {
-    (0..64).any(|slot| {
-        let [x, y, z] = unpack_quart(slot);
-        biomes.get(slot) != u32::from(source.biome(x, y, z))
-    })
+fn section_biomes(biomes: &Container) -> SectionBiomes {
+    match &biomes.palette {
+        Palette::Single(value) => SectionBiomes::single(*value as u16),
+        Palette::Indirect(entries) => {
+            SectionBiomes::from_ids(entries.iter().map(|&id| id as u16).collect(), biomes.bits, |slot| biomes.id_at(slot) as u8)
+        }
+        Palette::Global => panic!("a section with more than 256 biomes"),
+    }
 }
 
-fn first_palette_value(biomes: &Container) -> u32 {
-    match &biomes.palette {
-        Palette::Single(value) => *value,
-        Palette::Indirect(entries) => entries[0],
-        Palette::Global => 0,
+fn biome_container(biomes: &SectionBiomes) -> Container {
+    let palette: Vec<u32> = biomes.palette().iter().map(|&biome| u32::from(biome)).collect();
+    if biomes.bits() == 0 {
+        return Container::single(palette[0]);
     }
+    Container::from_ids(ContainerKind::Biomes, Palette::Indirect(palette), biomes.bits(), |slot| u32::from(biomes.id_at(slot)))
 }
 
 fn raw_status(status: ChunkStatus) -> RawStatus {
     match status {
         ChunkStatus::Empty | ChunkStatus::StructureStarts | ChunkStatus::StructureReferences => RawStatus::Empty,
+        ChunkStatus::NoiseBiomes => RawStatus::NoiseBiomes,
         ChunkStatus::Biomes => RawStatus::Biomes,
         ChunkStatus::Terrain => RawStatus::Terrain,
         _ => RawStatus::Features,

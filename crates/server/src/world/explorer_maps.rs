@@ -9,7 +9,7 @@ use calcite_loot::{BlockSource, ExplorationRequest, FoundMap, PackedLoot, SlotIt
 use calcite_worldgen::biome_manager::zoomed_quart;
 
 use super::Level;
-use super::chunk_map::{ChunkPos, ChunkStatus, RULES};
+use super::chunk_map::{ChunkStatus, RULES};
 use super::generation::Worldgen;
 use super::maps::{MapData, preview_samples, render_biome_preview};
 
@@ -251,28 +251,33 @@ impl Level {
     }
 
     fn map_biome(&mut self, noise: &Worldgen, pos: [i32; 3]) -> u32 {
-        let quart = zoomed_quart(pos, self.biome_seed);
-        let chunk = (quart[0] >> 2, quart[2] >> 2);
+        let chunk = (pos[0] >> 4, pos[2] >> 4);
         if self.chunk_map.level(chunk) <= RULES.level_of(ChunkStatus::Biomes)
             && self.wait_for_status(chunk, ChunkStatus::Biomes)
-            && let Some(biome) = self.stored_noise_biome(chunk, quart)
+            && let Some(biome) = self.stored_biome(pos)
         {
             return biome;
         }
-        noise.noise_biome(self.link.as_ref().map_or(0, |link| link.level()), quart)
+        noise.noise_biome(self.link.as_ref().map_or(0, |link| link.level()), zoomed_quart(pos, self.biome_seed))
     }
 
-    pub(in crate::world) fn stored_noise_biome(&self, pos: ChunkPos, quart: [i32; 3]) -> Option<u32> {
+    /// The block biome a chunk at the biomes status or later stores (26.4 ChunkAccess.getBiome), if one is at hand.
+    /// A chunk lent to a generation job is not: its biomes are the generator's, which the uncached zoom gives.
+    pub(in crate::world) fn stored_biome(&self, block: [i32; 3]) -> Option<u32> {
+        let pos = (block[0] >> 4, block[2] >> 4);
         if let Some(chunk) = self.loaded_chunk(pos.0, pos.1) {
-            return Some(chunk.noise_biome(quart));
+            return Some(chunk.biome(block));
         }
-        if let Some(draft) = self.drafts.get(&pos) {
-            return Some(u32::from(draft.raw.noise_biome(quart)));
+        if let Some(draft) = self.drafts.get(&pos).filter(|draft| draft.raw.has_block_biomes()) {
+            return Some(u32::from(draft.raw.block_biome(block[0], block[1], block[2])));
         }
-        if let Some(proto) = self.protos.get(&pos).filter(|proto| proto.status >= ChunkStatus::Biomes) {
-            return Some(proto.chunk.noise_biome(quart));
-        }
-        self.biome_copies.get(&pos).map(|copy| u32::from(copy.noise_biome(quart)))
+        self.protos.get(&pos).filter(|proto| proto.status >= ChunkStatus::Biomes).map(|proto| proto.chunk.biome(block))
+    }
+
+    /// LevelReader.getUncachedBiome: BiomeManager zooming the generator's noise biomes.
+    pub(in crate::world) fn uncached_biome(&self, block: [i32; 3]) -> Option<u32> {
+        let worldgen = self.generator.worldgen()?;
+        Some(worldgen.noise_biome(self.link.as_ref().map_or(0, |link| link.level()), zoomed_quart(block, self.biome_seed)))
     }
 }
 

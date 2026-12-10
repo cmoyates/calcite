@@ -1,4 +1,4 @@
-# Vanilla 26.3's chunk pipeline: ticket levels, ticket types and chunk status steps
+# Vanilla 26.4's chunk pipeline: ticket levels, ticket types and chunk status steps
 # (ChunkLevel, TicketType, DistanceManager, ChunkMap, ChunkPyramid). Built into the binary and
 # checked at startup.
 
@@ -83,13 +83,18 @@ expires-unloaded = true
 [statuses."minecraft:structure_references"]
 generation = [{ status = "minecraft:structure_starts", radius = 8 }]
 
-[statuses."minecraft:biomes"]
-generation = [{ status = "minecraft:structure_starts", radius = 8 }]
+[statuses."minecraft:noise_biomes"]
+generation = [{ status = "minecraft:empty", radius = 8 }]
 
+[statuses."minecraft:biomes"]
+generation = [{ status = "minecraft:noise_biomes", radius = 1 }]
+
+# Vanilla 26.4 needs only structure_starts here: its ChunkTerrainBuilder resolves biomes from the climate
+# sampler. Calcite's terrain still zooms the 3x3 chunks' stored noise biomes, so it also waits for those.
 [statuses."minecraft:terrain"]
 generation = [
     { status = "minecraft:structure_starts", radius = 8 },
-    { status = "minecraft:biomes", radius = 1 },
+    { status = "minecraft:noise_biomes", radius = 1 },
 ]
 write-radius = 0
 
@@ -107,6 +112,6 @@ generation = [{ status = "minecraft:initialize_light", radius = 1 }]
 loading = [{ status = "minecraft:initialize_light", radius = 1 }]
 
 [statuses."minecraft:spawn"]
-generation = [{ status = "minecraft:biomes", radius = 1 }]
+generation = [{ status = "minecraft:features", radius = 1 }]
 
 [statuses."minecraft:full"]

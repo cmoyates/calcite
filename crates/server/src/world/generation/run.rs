@@ -67,18 +67,23 @@ impl Level {
             _ => {}
         }
         let job = match &self.generator {
-            Generator::Flat(worldgen) if matches!(status, ChunkStatus::Biomes | ChunkStatus::Terrain) => {
+            Generator::Flat(worldgen) if matches!(status, ChunkStatus::NoiseBiomes | ChunkStatus::Biomes | ChunkStatus::Terrain) => {
                 if let (Some(terrain), Some(proto)) = (worldgen.flat_terrain(), self.protos.get_mut(&pos)) {
                     match status {
+                        ChunkStatus::NoiseBiomes => flat::fill_noise_biomes(terrain.biome(), proto),
                         ChunkStatus::Biomes => flat::fill_biomes(terrain.biome(), proto),
                         _ => flat::build_terrain(terrain, proto),
                     }
                 }
                 None
             }
-            Generator::Debug(worldgen) if matches!(status, ChunkStatus::Biomes | ChunkStatus::Terrain) => {
-                if let (ChunkStatus::Biomes, Some(biome), Some(proto)) = (status, worldgen.fixed_biome(), self.protos.get_mut(&pos)) {
-                    flat::fill_biomes(biome, proto);
+            Generator::Debug(worldgen) if matches!(status, ChunkStatus::NoiseBiomes | ChunkStatus::Biomes | ChunkStatus::Terrain) => {
+                if let (Some(biome), Some(proto)) = (worldgen.fixed_biome(), self.protos.get_mut(&pos)) {
+                    match status {
+                        ChunkStatus::NoiseBiomes => flat::fill_noise_biomes(biome, proto),
+                        ChunkStatus::Biomes => flat::fill_biomes(biome, proto),
+                        _ => {}
+                    }
                 }
                 None
             }
@@ -157,13 +162,21 @@ impl Level {
                     Generated { level, step, output: Output::Starts(starts) }
                 }))
             }
-            ChunkStatus::Biomes => {
+            ChunkStatus::NoiseBiomes => {
                 let blender = self.blender(pos);
                 let mut draft = self.take_draft(pos)?;
                 Some(Box::new(move || {
                     noise.create_biomes(level, &mut draft.raw, blender.as_deref());
                     let copy = draft.biome_copy();
                     Generated { level, step, output: Output::Biomes(Box::new(draft), copy) }
+                }))
+            }
+            ChunkStatus::Biomes => {
+                let region = self.biome_region(&noise, pos);
+                let mut draft = self.take_draft(pos)?;
+                Some(Box::new(move || {
+                    noise.upscale_biomes(&region, &mut draft.raw);
+                    Generated { level, step, output: Output::Chunks(vec![(pos, Returned::Draft(Box::new(draft)))]) }
                 }))
             }
             ChunkStatus::Terrain => {
@@ -266,7 +279,7 @@ impl Level {
     }
 
     fn keep_biomes(&mut self, pos: ChunkPos, proto: &Proto) {
-        if proto.status >= ChunkStatus::Biomes && !self.biome_copies.contains_key(&pos) {
+        if proto.status >= ChunkStatus::NoiseBiomes && !self.biome_copies.contains_key(&pos) {
             self.biome_copies.insert(pos, Draft::biomes_only(&proto.chunk));
         }
     }

@@ -25,6 +25,7 @@ const HEIGHTMAPS: usize = 6;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum ChunkStatus {
     Empty,
+    NoiseBiomes,
     Biomes,
     Terrain,
     Features,
@@ -33,7 +34,7 @@ pub enum ChunkStatus {
 impl ChunkStatus {
     fn heightmaps_after(self) -> &'static [HeightmapKind] {
         match self {
-            ChunkStatus::Empty | ChunkStatus::Biomes => &HeightmapKind::WORLDGEN,
+            ChunkStatus::Empty | ChunkStatus::NoiseBiomes | ChunkStatus::Biomes => &HeightmapKind::WORLDGEN,
             ChunkStatus::Terrain | ChunkStatus::Features => &HeightmapKind::FINAL,
         }
     }
@@ -159,8 +160,87 @@ impl Blocks {
 
 pub struct Section {
     blocks: Blocks,
+    /// The section's 4³ noise biomes (26.4's NoiseBiomeChunk section): what the biome source chose per quart.
     biomes: [Biome; SECTION_BIOMES],
+    /// The section's block biomes, upscaled from the noise biomes at the biomes status.
+    block_biomes: Option<SectionBiomes>,
     non_empty: u16,
+}
+
+/// A section's block-resolution biomes as vanilla 26.4 keeps them (a biome PalettedContainer): the palette in the
+/// order entries were added and the storage bits, so what is saved and sent matches.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SectionBiomes {
+    palette: Vec<Biome>,
+    bits: u8,
+    ids: Option<Box<[u8; SECTION_BLOCKS]>>,
+}
+
+impl SectionBiomes {
+    pub fn single(biome: Biome) -> SectionBiomes {
+        SectionBiomes { palette: vec![biome], bits: 0, ids: None }
+    }
+
+    /// PalettedContainer.recreate(initialValue, dataBits): room for 2^bits entries, every block `initial`.
+    pub fn with_bits(initial: Biome, bits: u8) -> SectionBiomes {
+        assert!(bits <= 8, "a biome palette past 8 bits is the global palette, which Calcite has not ported");
+        let ids = (bits > 0).then(|| Box::new([0; SECTION_BLOCKS]));
+        SectionBiomes { palette: vec![initial], bits, ids }
+    }
+
+    /// A container read back from its palette, bits and per-block palette indices.
+    pub fn from_ids(palette: Vec<Biome>, bits: u8, id: impl Fn(usize) -> u8) -> SectionBiomes {
+        assert!(bits <= 8 && !palette.is_empty(), "a biome section has a palette within 8 bits");
+        let ids = (bits > 0).then(|| Box::new(std::array::from_fn(id)));
+        SectionBiomes { palette, bits, ids }
+    }
+
+    pub fn palette(&self) -> &[Biome] {
+        &self.palette
+    }
+
+    pub fn bits(&self) -> u8 {
+        self.bits
+    }
+
+    pub fn id_at(&self, index: usize) -> u8 {
+        self.ids.as_ref().map_or(0, |ids| ids[index])
+    }
+
+    pub fn get(&self, x: i32, y: i32, z: i32) -> Biome {
+        self.palette[usize::from(self.id_at(block_index(x, y, z)))]
+    }
+
+    fn id_for(&mut self, biome: Biome) -> u8 {
+        if let Some(id) = self.palette.iter().position(|&entry| entry == biome) {
+            return id as u8;
+        }
+        assert!(self.palette.len() < 1 << self.bits, "upscaled biomes fit the bits counted for them");
+        self.palette.push(biome);
+        (self.palette.len() - 1) as u8
+    }
+
+    /// PalettedContainer.setUnchecked.
+    pub fn set(&mut self, x: i32, y: i32, z: i32, biome: Biome) {
+        let id = self.id_for(biome);
+        if let Some(ids) = &mut self.ids {
+            ids[block_index(x, y, z)] = id;
+        }
+    }
+
+    /// PalettedContainer.fillUnchecked: one palette lookup, then every block of the inclusive box.
+    pub fn fill(&mut self, from: [i32; 3], to: [i32; 3], biome: Biome) {
+        let id = self.id_for(biome);
+        if let Some(ids) = &mut self.ids {
+            for z in from[2]..=to[2] {
+                for y in from[1]..=to[1] {
+                    for x in from[0]..=to[0] {
+                        ids[block_index(x, y, z)] = id;
+                    }
+                }
+            }
+        }
+    }
 }
 
 impl Section {
@@ -204,6 +284,10 @@ impl Section {
 
     pub fn biome(&self, x: i32, y: i32, z: i32) -> Biome {
         self.biomes[biome_index(x, y, z)]
+    }
+
+    pub fn block_biomes(&self) -> Option<&SectionBiomes> {
+        self.block_biomes.as_ref()
     }
 }
 
@@ -252,6 +336,11 @@ fn quart_section(min_y: i32, sections: usize, y: i32) -> (usize, i32) {
     let max = min + ((sections as i32 * SECTION_SIZE) >> 2) - 1;
     let y = y.clamp(min, max);
     ((((y << 2) >> 4) - (min_y >> 4)) as usize, y)
+}
+
+/// Mth.ceillog2 for a palette size.
+pub fn ceil_log2(value: usize) -> u8 {
+    if value <= 1 { 0 } else { (usize::BITS - (value - 1).leading_zeros()) as u8 }
 }
 
 fn block_index(x: i32, y: i32, z: i32) -> usize {
@@ -313,6 +402,7 @@ impl ProtoChunk {
             .map(|_| Section {
                 blocks: Blocks::Air,
                 biomes: [plains; SECTION_BIOMES],
+                block_biomes: None,
                 non_empty: 0,
             })
             .collect();
@@ -540,6 +630,29 @@ impl ProtoChunk {
 
     pub fn set_biome(&mut self, section: usize, x: i32, y: i32, z: i32, biome: Biome) {
         self.sections[section].biomes[biome_index(x, y, z)] = biome;
+    }
+
+    /// 26.4 ChunkAccess.getBiome: the block biome, y clamped into the chunk.
+    pub fn block_biome(&self, x: i32, y: i32, z: i32) -> Biome {
+        let y = y.clamp(self.min_y, self.max_y());
+        let section = ((y - self.min_y) >> 4) as usize;
+        match &self.sections[section].block_biomes {
+            Some(biomes) => biomes.get(x, y, z),
+            None => panic!("chunk {},{} is read for block biomes before its biomes status", self.x, self.z),
+        }
+    }
+
+    pub fn has_block_biomes(&self) -> bool {
+        self.sections.iter().all(|section| section.block_biomes.is_some())
+    }
+
+    pub fn set_section_biomes(&mut self, section: usize, biomes: SectionBiomes) {
+        self.sections[section].block_biomes = Some(biomes);
+    }
+
+    /// 26.4 ChunkAccess.collectBiomesInPalette.
+    pub fn biomes_in_palette(&self) -> impl Iterator<Item = Biome> + '_ {
+        self.sections.iter().filter_map(|section| section.block_biomes.as_ref()).flat_map(|biomes| biomes.palette.iter().copied())
     }
 
     pub fn first_available(&self, kind: HeightmapKind, x: i32, z: i32) -> i32 {

@@ -1,7 +1,7 @@
 use calcite_data::Block;
 use calcite_nbt::{Compound, Tag};
 use calcite_structures::definition::{set_index, structure_set_tag};
-use calcite_world::{Container, ContainerKind, Palette, biome_registry, ceil_log2};
+use calcite_world::{Container, biome_registry};
 use calcite_worldgen::{Biome, FlatTerrain};
 
 use super::worldgen::FlatSetup;
@@ -9,7 +9,6 @@ use crate::world::chunk_map::ChunkStatus;
 use crate::world::proto::{Heightmap, Proto};
 
 const PLAINS: &str = "minecraft:plains";
-const QUARTS: usize = 4;
 const MAX_LAYERS: usize = 4064;
 
 pub fn parse(settings: &Compound) -> Result<FlatSetup, String> {
@@ -113,23 +112,17 @@ fn structure_overrides(tag: Option<&Tag>) -> Option<Vec<usize>> {
     names.into_iter().map(|name| set_index(&qualified(name))).collect()
 }
 
-pub fn fill_biomes(biome: Biome, proto: &mut Proto) {
-    let biome_bits = ceil_log2(biome_registry().len());
+/// The noise_biomes status for a fixed biome: every quart the one biome.
+pub fn fill_noise_biomes(biome: Biome, proto: &mut Proto) {
     for section in &mut proto.chunk.sections {
-        let first = match &section.biomes.palette {
-            Palette::Single(value) => *value,
-            Palette::Indirect(entries) => entries.first().copied().unwrap_or(0),
-            Palette::Global => 0,
-        };
-        section.biomes = Container::single(first);
-        for x in 0..QUARTS {
-            for y in 0..QUARTS {
-                for z in 0..QUARTS {
-                    let index = (y * QUARTS + z) * QUARTS + x;
-                    section.biomes.get_and_set(ContainerKind::Biomes, biome_bits, index, u32::from(biome));
-                }
-            }
-        }
+        section.noise_biomes = Some(Container::single(u32::from(biome)));
+    }
+}
+
+/// The biomes status for a fixed biome: upscaling one noise biome gives a single-valued section.
+pub fn fill_biomes(biome: Biome, proto: &mut Proto) {
+    for section in &mut proto.chunk.sections {
+        section.biomes = Container::single(u32::from(biome));
     }
 }
 

@@ -16,7 +16,10 @@ const BIOMES: &str = "minecraft:worldgen/biome";
 #[derive(Clone)]
 pub struct Section {
     pub blocks: Container,
+    /// 26.4: one biome per block.
     pub biomes: Container,
+    /// A proto chunk's 4³ noise biomes (26.4 NoiseBiomeChunk), saved per section until the features status drops them.
+    pub noise_biomes: Option<Container>,
     pub non_air: u16,
     pub fluids: u16,
     pub ticking_blocks: u16,
@@ -27,7 +30,7 @@ pub struct Section {
 
 impl Section {
     fn new(blocks: Container, biomes: Container) -> Section {
-        let mut section = Section { blocks: Container::single(0), biomes, non_air: 0, fluids: 0, ticking_blocks: 0, ticking_fluids: 0, odd_shapes: 0, inside_effects: 0 };
+        let mut section = Section { blocks: Container::single(0), biomes, noise_biomes: None, non_air: 0, fluids: 0, ticking_blocks: 0, ticking_fluids: 0, odd_shapes: 0, inside_effects: 0 };
         section.replace_blocks(blocks);
         section
     }
@@ -164,13 +167,33 @@ impl Chunk {
         stored as i32 + self.min_y - 1
     }
 
-    pub fn noise_biome(&self, [x, y, z]: [i32; 3]) -> u32 {
+    /// 26.4 ChunkAccess.getBiome: the block's biome, y clamped into the chunk.
+    pub fn biome(&self, [x, y, z]: [i32; 3]) -> u32 {
+        let max = self.min_y + self.sections.len() as i32 * 16 - 1;
+        let y = y.clamp(self.min_y, max);
+        let section = &self.sections[((y - self.min_y) >> 4) as usize];
+        section.biomes.get((((y & 15) << 8) | ((z & 15) << 4) | (x & 15)) as usize)
+    }
+
+    /// A proto chunk's noise biome at a quart (NoiseBiomeChunk.getNoiseBiome), if it still keeps them.
+    pub fn noise_biome(&self, [x, y, z]: [i32; 3]) -> Option<u32> {
         let min = self.min_y >> 2;
         let max = min + ((self.sections.len() as i32 * 16) >> 2) - 1;
         let y = y.clamp(min, max);
         let section = &self.sections[(((y << 2) >> 4) - (self.min_y >> 4)) as usize];
         let index = ((((y & 3) << 2) | (z & 3)) << 2) | (x & 3);
-        section.biomes.get(index as usize)
+        section.noise_biomes.as_ref().map(|biomes| biomes.get(index as usize))
+    }
+
+    pub fn has_noise_biomes(&self) -> bool {
+        self.sections.iter().any(|section| section.noise_biomes.is_some())
+    }
+
+    /// ChunkStatusTasks.dropNoiseBiomes.
+    pub fn drop_noise_biomes(&mut self) {
+        for section in &mut self.sections {
+            section.noise_biomes = None;
+        }
     }
 
     pub fn block(&self, x: usize, y: i32, z: usize) -> BlockState {
@@ -281,19 +304,19 @@ fn parse_full(
                 Container::unpack(Kind::Blocks, block_bits, palette, data)?
             }
         };
-        let biome_container = match section.compound("biomes") {
-            None => Container::single(plains),
-            Some(states) => {
-                let (palette, data) =
-                    palette_entries(states).ok_or("Missing palette for biomes")?;
-                let palette = palette
-                    .iter()
-                    .map(|entry| biome_entry(entry, biomes, plains, position, recoverable))
-                    .collect();
-                Container::unpack(Kind::Biomes, biome_bits, palette, data)?
-            }
+        let mut biome_container = |key: &str, kind: Kind| -> Result<Option<Container>, String> {
+            let Some(states) = section.compound(key) else {
+                return Ok(None);
+            };
+            let (palette, data) = palette_entries(states).ok_or("Missing palette for biomes")?;
+            let palette = palette.iter().map(|entry| biome_entry(entry, biomes, plains, position, recoverable)).collect();
+            Container::unpack(kind, biome_bits, palette, data).map(Some)
         };
-        sections[index] = Some(Section::new(blocks, biome_container));
+        let block_biomes = biome_container("biomes", Kind::Biomes)?.unwrap_or_else(|| Container::single(plains));
+        let noise_biomes = biome_container("noise_biomes", Kind::NoiseBiomes)?;
+        let mut loaded = Section::new(blocks, block_biomes);
+        loaded.noise_biomes = noise_biomes;
+        sections[index] = Some(loaded);
     }
     let sections = sections
         .into_iter()

@@ -53,8 +53,10 @@ impl OldChunk for ChunkView<'_> {
         Some(stored as i32 + self.chunk.min_y - 1)
     }
 
+    /// 26.4 BlendingData.getBiomeColumn: a proto's noise biome, else the block biome 2 into the quart.
     fn noise_biome(&self, quart: [i32; 3]) -> Biome {
-        self.chunk.noise_biome(quart) as Biome
+        let biome = self.chunk.noise_biome(quart).unwrap_or_else(|| self.chunk.biome(quart.map(|axis| (axis << 2) + 2)));
+        biome as Biome
     }
 }
 
