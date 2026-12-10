@@ -4,7 +4,7 @@ use calcite_random::RandomSource;
 use crate::feature::level::FeatureLevel;
 use crate::chunk::HeightmapKind;
 use crate::feature::blocks::{block, tag};
-use crate::feature::defs::LargeDripstoneDef;
+use crate::feature::defs::LargeSpeleothemDef;
 use crate::feature::kinds::speleothem::{column, is_base, is_empty_or_water, is_empty_or_water_or_lava};
 
 const UPDATE_CLIENTS: u32 = 2;
@@ -88,8 +88,7 @@ impl Dripstone {
         false
     }
 
-    fn place<L: FeatureLevel>(&self, region: &mut L, random: &mut L::Random, wind: &Wind) {
-        let dripstone = block("minecraft:dripstone_block").default_state();
+    fn place<L: FeatureLevel>(&self, region: &mut L, random: &mut L::Random, wind: &Wind, base: calcite_data::BlockState) {
         let stone = tag("minecraft:base_stone_overworld");
         for dx in -self.radius..=self.radius {
             for dz in -self.radius..=self.radius {
@@ -117,7 +116,7 @@ impl Dripstone {
                     let state = region.block(adjusted);
                     if is_empty_or_water_or_lava(state) {
                         left_stone = true;
-                        region.set_block(random, adjusted, dripstone, UPDATE_CLIENTS);
+                        region.set_block(random, adjusted, base, UPDATE_CLIENTS);
                     } else if left_stone && stone.contains(state.block()) {
                         break;
                     }
@@ -129,11 +128,12 @@ impl Dripstone {
     }
 }
 
-pub fn place<L: FeatureLevel>(def: &LargeDripstoneDef, region: &mut L, random: &mut L::Random, origin: [i32; 3]) -> bool {
+/// 26.4 LargeSpeleothemFeature: LargeDripstoneFeature with a configurable base block.
+pub fn place<L: FeatureLevel>(def: &LargeSpeleothemDef, region: &mut L, random: &mut L::Random, origin: [i32; 3]) -> bool {
     if !is_empty_or_water(region.block(origin)) {
         return false;
     }
-    let base = block("minecraft:dripstone_block");
+    let base = def.base.0;
     let lava = block("minecraft:lava");
     let edge = |state| is_base(state, base, &def.replaceable) || calcite_data::BlockState::block(state) == lava;
     let Some([Some(floor_y), Some(ceiling_y)]) = column(region, origin, def.search_range, edge) else {
@@ -177,10 +177,10 @@ pub fn place<L: FeatureLevel>(def: &LargeDripstoneDef, region: &mut L, random: &
     let stalactite_embedded = stalactite.settle(region, &wind);
     let stalagmite_embedded = stalagmite.settle(region, &wind);
     if stalactite_embedded {
-        stalactite.place(region, random, &wind);
+        stalactite.place(region, random, &wind, base.default_state());
     }
     if stalagmite_embedded {
-        stalagmite.place(region, random, &wind);
+        stalagmite.place(region, random, &wind, base.default_state());
     }
     true
 }

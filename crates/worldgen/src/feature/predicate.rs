@@ -37,6 +37,7 @@ impl PredicateDef {
                 let generation = region.generation();
                 (generation.resolve(*min)..=generation.resolve(*max)).contains(&position[1])
             }
+            PredicateDef::BelowHeightmap(kind) => position[1] < region.height(*kind, position[0], position[2]),
             PredicateDef::MatchingBiomes(biomes) => biomes.members().contains(&region.biome(position)),
             PredicateDef::VolumeMatch { min, max, predicate } => {
                 for x in min[0]..=max[0] {

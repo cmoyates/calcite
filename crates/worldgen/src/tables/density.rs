@@ -109,8 +109,8 @@ impl<'r> Density<'r> {
                 Def::Gradient {
                     axis: axis(body.at(0)),
                     tiling: tiling(body.at(1)),
-                    from: body.at(2).int(),
-                    to: body.at(3).int(),
+                    from: gradient_coordinate(body.at(2)),
+                    to: gradient_coordinate(body.at(3)),
                     from_value: body.at(4).float(),
                     to_value: body.at(5).float(),
                 }
@@ -131,7 +131,15 @@ impl<'r> Density<'r> {
             },
             "cache" => Def::Cache(self.function(body.at(0))),
             "blend_density" => Def::BlendDensity(self.function(body.at(0))),
-            "interpolated" => Def::Interpolated { input: self.function(body.at(0)), cell_xz: body.at(1).int(), cell_y: body.at(2).int() },
+            // 26.4 upscale replaced interpolated; linear on every axis with square cells is the old trilinear interpolation.
+            "upscale" => {
+                let [x, y, z] = [1, 2, 3].map(|axis| (body.at(axis).at(0).text(), body.at(axis).at(1).int()));
+                if [x, y, z].iter().any(|(mode, _)| *mode != LINEAR_UPSCALE) || x.1 != z.1 {
+                    panic!("Calcite has not ported upscale with modes {x:?} {y:?} {z:?} yet");
+                }
+                Def::Interpolated { input: self.function(body.at(0)), cell_xz: x.1, cell_y: y.1 }
+            }
+            "domain_warp" => panic!("Calcite has not ported the domain_warp density function yet"),
             "slice" => Def::Slice { axis: axis(body.at(0)), coordinate: body.at(1).int(), input: self.function(body.at(2)) },
             "find_top_surface" => Def::FindTopSurface {
                 density: self.function(body.at(0)),
@@ -166,6 +174,17 @@ impl<'r> Density<'r> {
             },
             other => panic!("a spline is a constant or a multipoint, not {other:?}"),
         }
+    }
+}
+
+
+const LINEAR_UPSCALE: &str = "interpolate_linear";
+
+/// 26.4 GradientFunction.Coordinate: absolute coordinates only, vanilla's data never anchors one.
+fn gradient_coordinate(value: &Value) -> i32 {
+    match value {
+        Value::First(absolute) => absolute.int(),
+        other => panic!("Calcite has not ported vertical-anchor gradient coordinates yet: {other:?}"),
     }
 }
 

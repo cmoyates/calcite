@@ -25,9 +25,22 @@ pub struct ClusterDef {
     pub edge_chance: f32,
     pub edge_distance: i32,
     pub center_distance: i32,
+    /// 26.4 SpeleothemClusterFeature.PlacementOptions.
+    pub placement_mode: ClusterPlacementMode,
+    pub set_attached: bool,
+    pub allow_water: bool,
 }
 
-pub struct LargeDripstoneDef {
+/// 26.4 SpeleothemClusterFeature.PlacementMode.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ClusterPlacementMode {
+    FloorAndCeiling,
+    FloorOnly,
+    CeilingOnly,
+}
+
+pub struct LargeSpeleothemDef {
+    pub base: BlockId,
     pub replaceable: BlockSet,
     pub search_range: i32,
     pub column_radius: IntDef,
@@ -78,4 +91,22 @@ pub struct SculkPatchDef {
     pub spread_attempts: i32,
     pub growth_rounds: i32,
     pub spread_rounds: i32,
+}
+
+/// 26.4 CrevasseFeature.
+pub struct CrevasseDef {
+    pub max_width: i32,
+    pub max_length: i32,
+    pub min_footprint: i32,
+    pub cursor_search_range: i32,
+    pub column_search_range: i32,
+    pub twistiness: f32,
+    pub tapering: f32,
+    pub turn_factor: f32,
+    pub carve_depth: IntDef,
+    pub fill_depth: IntDef,
+    pub surface: ProviderDef,
+    pub fill: ProviderDef,
+    pub carvable: PredicateDef,
+    pub barrier: PredicateDef,
 }

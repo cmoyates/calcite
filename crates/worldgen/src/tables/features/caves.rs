@@ -1,7 +1,8 @@
 use calcite_registries::value::Value;
 
+use crate::feature::defs::ClusterPlacementMode;
 use crate::feature::defs::{
-    BlockId, ClusterDef, FeatureDef, GeodeDef, LargeDripstoneDef, PatchDef, RootSystemDef, SpeleothemDef,
+    BlockId, ClusterDef, CrevasseDef, FeatureDef, GeodeDef, LargeSpeleothemDef, PatchDef, RootSystemDef, SpeleothemDef,
 };
 use crate::tables::features::Features;
 use crate::tables::features::blocks::{block_set, predicate, state_id, states};
@@ -25,17 +26,34 @@ impl Features<'_, '_> {
                 radius3: body.at(6).float(),
             })),
             "speleothem_cluster" => FeatureDef::SpeleothemCluster(leak::value(cluster(body))),
-            "large_dripstone" => FeatureDef::LargeDripstone(leak::value(LargeDripstoneDef {
-                replaceable: block_set(body.at(0)),
-                search_range: body.at(1).int(),
-                column_radius: int_def(body.at(2)),
-                height_scale: float_def(body.at(3)),
-                radius_ratio: body.at(4).float(),
-                stalactite_bluntness: float_def(body.at(5)),
-                stalagmite_bluntness: float_def(body.at(6)),
-                wind_speed: float_def(body.at(7)),
-                wind_radius: body.at(8).int(),
-                wind_bluntness: body.at(9).float(),
+            "large_speleothem" => FeatureDef::LargeSpeleothem(leak::value(LargeSpeleothemDef {
+                base: block_of(body.at(0)),
+                replaceable: block_set(body.at(1)),
+                search_range: body.at(2).int(),
+                column_radius: int_def(body.at(3)),
+                height_scale: float_def(body.at(4)),
+                radius_ratio: body.at(5).float(),
+                stalactite_bluntness: float_def(body.at(6)),
+                stalagmite_bluntness: float_def(body.at(7)),
+                wind_speed: float_def(body.at(8)),
+                wind_radius: body.at(9).int(),
+                wind_bluntness: body.at(10).float(),
+            })),
+            "crevasse" => FeatureDef::Crevasse(leak::value(CrevasseDef {
+                max_width: body.at(0).int(),
+                max_length: body.at(1).int(),
+                min_footprint: body.at(2).int(),
+                cursor_search_range: body.at(3).int(),
+                column_search_range: body.at(4).int(),
+                twistiness: body.at(5).float(),
+                tapering: body.at(6).float(),
+                turn_factor: body.at(7).float(),
+                carve_depth: int_def(body.at(8)),
+                fill_depth: int_def(body.at(9)),
+                surface: self.providers.provider(body.at(10)),
+                fill: self.providers.provider(body.at(11)),
+                carvable: predicate(body.at(12)),
+                barrier: predicate(body.at(13)),
             })),
             "vegetation_patch" | "waterlogged_vegetation_patch" => FeatureDef::VegetationPatch(leak::value(PatchDef {
                 waterlogged: kind == "waterlogged_vegetation_patch",
@@ -116,5 +134,12 @@ fn cluster(body: &Value) -> ClusterDef {
         edge_chance: body.at(11).float(),
         edge_distance: body.at(12).int(),
         center_distance: body.at(13).int(),
+        placement_mode: match body.at(14).at(0).text() {
+            "floor_only" => ClusterPlacementMode::FloorOnly,
+            "ceiling_only" => ClusterPlacementMode::CeilingOnly,
+            _ => ClusterPlacementMode::FloorAndCeiling,
+        },
+        set_attached: body.at(14).at(1).text() == "set_attached",
+        allow_water: body.at(14).at(2).boolean(),
     }
 }

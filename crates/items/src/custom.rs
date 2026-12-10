@@ -308,3 +308,28 @@ impl Custom for DebugStick {
         self.decode(&Stored, &data).into_result().map_err(|_| DecodeError::BadNbt)
     }
 }
+
+/// The dispense_behavior component (Holder<List<DispenseBehavior>>), stored as its NBT: Calcite dispenses from
+/// its built-in table, so the component is carried, not interpreted. It is persistent only, never on the wire.
+pub struct VerbatimDispenseBehavior;
+
+impl Custom for VerbatimDispenseBehavior {
+    fn decode<'a>(&self, _: &dyn Context, tag: &'a Tag) -> DataResult<'a, Value> {
+        DataResult::Success(Value::Nbt(tag.clone()))
+    }
+
+    fn write(&self, _: &Value, _: &mut Vec<u8>) {
+        unreachable!("dispense_behavior is not network synchronized")
+    }
+
+    fn to_nbt(&self, value: &Value) -> Tag {
+        match value {
+            Value::Nbt(tag) => tag.clone(),
+            other => panic!("dispense_behavior holds NBT, not {other:?}"),
+        }
+    }
+
+    fn read(&self, _: &mut Reader) -> Result<Value, DecodeError> {
+        unreachable!("dispense_behavior is not network synchronized")
+    }
+}

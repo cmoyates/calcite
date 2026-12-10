@@ -55,7 +55,7 @@ const fn transient(name: &'static str, schema: &'static Schema) -> ComponentType
     }
 }
 
-static TYPES: [ComponentType; 122] = [
+static TYPES: [ComponentType; 123] = [
     unsynced("minecraft:custom_data", &COMPOUND),
     synced("minecraft:max_stack_size", &STACK_COUNT),
     synced("minecraft:max_damage", &POSITIVE_INT),
@@ -101,6 +101,7 @@ static TYPES: [ComponentType; 122] = [
     transient("minecraft:additional_trade_cost", &INT),
     synced("minecraft:block_transformer", &BLOCK_TRANSFORMER),
     synced("minecraft:villager_food", &VILLAGER_FOOD),
+    unsynced("minecraft:dispense_behavior", &DISPENSE_BEHAVIOR),
     synced("minecraft:stored_enchantments", &ENCHANTMENTS),
     synced("minecraft:dye", &DYE_COLOR),
     synced("minecraft:dyed_color", &RGB),
@@ -192,6 +193,8 @@ static CHICKEN_VARIANT: Schema = crate::schema::reference("minecraft:chicken_var
 static CHICKEN_SOUND_VARIANT: Schema = crate::schema::reference("minecraft:chicken_sound_variant");
 static ZOMBIE_NAUTILUS_VARIANT: Schema =
     crate::schema::reference("minecraft:zombie_nautilus_variant");
+/// 26.4 DispenseBehavior.CODEC: kept verbatim until data-driven dispensing is ported (#11).
+static DISPENSE_BEHAVIOR: Schema = Schema::Custom(&crate::custom::VerbatimDispenseBehavior);
 static FROG_VARIANT: Schema = crate::schema::reference("minecraft:frog_variant");
 static CAT_VARIANT: Schema = crate::schema::reference("minecraft:cat_variant");
 static CAT_SOUND_VARIANT: Schema = crate::schema::reference("minecraft:cat_sound_variant");

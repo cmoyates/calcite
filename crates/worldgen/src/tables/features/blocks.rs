@@ -92,6 +92,7 @@ pub fn predicate(value: &Value) -> PredicateDef {
         12 => PredicateDef::True,
         13 => PredicateDef::Unobstructed { offset: at() },
         14 => PredicateDef::HeightRange { min: anchor(body.at(0)), max: anchor(body.at(1)) },
+        16 => PredicateDef::BelowHeightmap(crate::tables::features::placements::heightmap(body.at(0))),
         _ => PredicateDef::VolumeMatch { min: offset(body.at(0)), max: offset(body.at(1)), predicate: leak::value(predicate(body.at(2))) },
     }
 }

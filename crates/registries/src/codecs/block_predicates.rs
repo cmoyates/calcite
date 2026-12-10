@@ -26,6 +26,7 @@ pub const TRUE: u16 = 12;
 pub const UNOBSTRUCTED: u16 = 13;
 pub const HEIGHT_RANGE: u16 = 14;
 pub const VOLUME_MATCH: u16 = 15;
+pub const BELOW_HEIGHTMAP: u16 = 16;
 
 const OFFSET: Field = defaulted("offset", &OFFSET_16, ZERO);
 static PREDICATES: Schema = list(&BLOCK_PREDICATE);
@@ -54,6 +55,7 @@ pub static BLOCK_PREDICATE: Schema = Schema::Dispatch(Dispatch {
         case("minecraft:unobstructed", &Schema::Record(&[defaulted("offset", &VEC3I, ZERO)])),
         case("minecraft:height_range", &Schema::Record(&[required("min_inclusive", &VERTICAL_ANCHOR), required("max_inclusive", &VERTICAL_ANCHOR)])),
         case("minecraft:volume_match", &Schema::Custom(&VolumeMatch)),
+        case("minecraft:below_heightmap", &Schema::Record(&[required("heightmap", &super::placements::HEIGHTMAP)])),
     ],
 });
 

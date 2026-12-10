@@ -2,7 +2,7 @@ use calcite_java::float_to_string;
 
 use super::checked::Checked;
 use super::noise::NOISE;
-use super::positions::{DIMENSION_MAX_Y, DIMENSION_MIN_Y, VEC3I};
+use super::positions::{DIMENSION_MAX_Y, DIMENSION_MIN_Y, VEC3I, VERTICAL_ANCHOR};
 use crate::schema::{
     DOUBLE, Dispatch, FLOAT, Field, INT, Kinds, ListShape, POSITIVE_INT, Preset, Schema, case, codec_double_range, codec_float_range, codec_int_range, defaulted, holder, list,
     non_empty_list, required,
@@ -45,16 +45,28 @@ pub static SPLINE: Schema = Schema::Either(&FLOAT, &MULTIPOINT);
 static GRADIENT_FIELDS: [Field; 6] = [
     required("axis", &AXIS),
     defaulted("tiling", &Schema::Enum(&TILINGS), Preset::Str("clamp_to_edge")),
-    required("from_coordinate", &INT),
-    required("to_coordinate", &INT),
+    required("from_coordinate", &GRADIENT_COORDINATE),
+    required("to_coordinate", &GRADIENT_COORDINATE),
     required("from_value", &NOISE_VALUE),
     required("to_value", &NOISE_VALUE),
 ];
 static CLAMP_FIELDS: [Field; 3] = [function("input"), required("min", &NOISE_VALUE), required("max", &NOISE_VALUE)];
 static INTERVAL_FIELDS: [Field; 3] = [function("input"), required("thresholds", &list(&NOISE_VALUE)), required("functions", &FUNCTIONS)];
 
+/// 26.4 GradientFunction.Coordinate: an absolute y, or a vertical anchor.
+static GRADIENT_COORDINATE: Schema = Schema::Either(&INT, &VERTICAL_ANCHOR);
+/// 26.4 UpscaleFunction.Mode.
+pub const UPSCALE_MODES: [&str; 5] = ["nearest_neighbor", "interpolate_linear", "interpolate_cosine", "interpolate_cubic", "b_spline_cubic"];
+static UPSCALE_AXIS: Schema = Schema::Record(&[required("mode", &Schema::Enum(&UPSCALE_MODES)), required("cell_size", &codec_int_range(1, 64))]);
+
 fn gradient(value: &Value) -> Option<String> {
-    (value.at(2).int() == value.at(3).int()).then(|| "from_coordinate cannot be equal to to_coordinate".to_owned())
+    let (from, to) = (value.at(2), value.at(3));
+    if from == to {
+        return Some("from_coordinate cannot be equal to to_coordinate".to_owned());
+    }
+    let axis = value.at(0).text();
+    let absolute = matches!(from, Value::First(_)) && matches!(to, Value::First(_));
+    (axis != "y" && !absolute).then(|| format!("Cannot use vertical anchor for {axis} axis"))
 }
 
 fn clamp(value: &Value) -> Option<String> {
@@ -135,11 +147,20 @@ static TYPED: Schema = Schema::Dispatch(Dispatch {
         case("minecraft:interval_select", &Schema::Custom(&Checked { fields: &INTERVAL_FIELDS, check: interval })),
         case("minecraft:cache", &INPUT),
         case("minecraft:blend_density", &INPUT),
-        case("minecraft:interpolated", &Schema::Record(&[function("input"), required("cell_size_xz", &POSITIVE_INT), required("cell_size_y", &POSITIVE_INT)])),
+        case("minecraft:upscale", &Schema::Record(&[function("input"), required("x", &UPSCALE_AXIS), required("y", &UPSCALE_AXIS), required("z", &UPSCALE_AXIS)])),
         case("minecraft:slice", &Schema::Record(&[required("axis", &AXIS), required("coordinate", &INT), function("input")])),
         case(
             "minecraft:find_top_surface",
             &Schema::Record(&[function("density"), function("upper_bound"), required("lower_bound", &LOWER_BOUND), required("cell_height", &POSITIVE_INT)]),
+        ),
+        case(
+            "minecraft:domain_warp",
+            &Schema::Record(&[
+                function("input"),
+                defaulted("offset_x", &DENSITY_FUNCTION, ZERO),
+                defaulted("offset_y", &DENSITY_FUNCTION, ZERO),
+                defaulted("offset_z", &DENSITY_FUNCTION, ZERO),
+            ]),
         ),
         case(
             "minecraft:old_blended_noise",

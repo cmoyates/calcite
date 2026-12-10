@@ -117,7 +117,9 @@ pub static HUGE_MUSHROOM: Schema = Schema::Record(&[
     required("can_place_on", &BLOCK_PREDICATE),
 ]);
 
-pub static LARGE_DRIPSTONE: Schema = Schema::Record(&[
+/// 26.4 LargeSpeleothemFeature (was LargeDripstoneFeature): the base block is configurable.
+pub static LARGE_SPELEOTHEM: Schema = Schema::Record(&[
+    required("base_block", &BLOCK_STATE),
     required("replaceable_blocks", &BLOCKS),
     defaulted("floor_to_ceiling_search_range", &codec_int_range(1, 512), Preset::Int(30)),
     required("column_radius", &int_provider!(1, 16)),
@@ -193,7 +195,26 @@ pub static SPELEOTHEM_CLUSTER: Schema = Schema::Record(&[
     required("chance_of_speleothem_at_max_distance_from_center", &CHANCE),
     required("max_distance_from_edge_affecting_chance_of_speleothem", &codec_int_range(1, 64)),
     required("max_distance_from_center_affecting_height_bias", &codec_int_range(1, 64)),
+    defaulted("placement_options", &CLUSTER_PLACEMENT_OPTIONS, DEFAULT_CLUSTER_PLACEMENT),
 ]);
+
+/// 26.4 SpeleothemClusterFeature.PlacementMode.
+pub const CLUSTER_PLACEMENT_MODES: [&str; 3] = ["floor_and_ceiling", "floor_only", "ceiling_only"];
+/// 26.4 SpeleothemUtils.BaseBlockTransformer.
+pub const BASE_BLOCK_TRANSFORMERS: [&str; 2] = ["none", "set_attached"];
+static CLUSTER_PLACEMENT_OPTIONS: Schema = Schema::Record(&[
+    required("placement_mode", &Schema::Enum(&CLUSTER_PLACEMENT_MODES)),
+    required("base_block_transformer", &Schema::Enum(&BASE_BLOCK_TRANSFORMERS)),
+    required("allow_water_placement", &Schema::Bool),
+]);
+/// PlacementOptions.DEFAULT: floor and ceiling, no transformer, water allowed.
+const DEFAULT_CLUSTER_PLACEMENT: Preset = Preset::Built(|| {
+    Value::Record(vec![
+        Some(Value::String("floor_and_ceiling".to_owned())),
+        Some(Value::String("none".to_owned())),
+        Some(Value::Bool(true)),
+    ])
+});
 
 pub static SPELEOTHEM: Schema = Schema::Record(&[
     required("base_block", &BLOCK_STATE),
@@ -265,3 +286,21 @@ pub static VEGETATION_PATCH: Schema = Schema::Record(&[
 
 pub static WEIGHTED_SELECTOR: Schema = Schema::Record(&[required("features", &list(&WEIGHTED_FEATURE))]);
 static WEIGHTED_FEATURE: Schema = Schema::Record(&[required("data", &PLACED_FEATURE), required("weight", &NON_NEGATIVE_INT)]);
+
+/// 26.4 CrevasseFeature.
+pub static CREVASSE: Schema = Schema::Record(&[
+    required("max_width", &crate::schema::int_range(2, 8)),
+    required("max_length", &crate::schema::int_range(4, 16)),
+    required("min_footprint", &crate::schema::int_range(1, 32)),
+    required("cursor_surface_search_range", &crate::schema::POSITIVE_INT),
+    required("column_surface_search_range", &crate::schema::POSITIVE_INT),
+    required("twistiness", &crate::schema::float_range(0.0, 16.0)),
+    required("tapering", &crate::schema::float_range(0.0, 1.0)),
+    required("turn_factor", &crate::schema::float_range(0.0, 1.0)),
+    required("carve_depth", &super::int_providers::POSITIVE_INT_PROVIDER),
+    required("fill_depth", &super::int_providers::POSITIVE_INT_PROVIDER),
+    required("surface_block", &BLOCK_STATE_PROVIDER),
+    required("fill_block", &BLOCK_STATE_PROVIDER),
+    required("carvable_blocks", &BLOCK_PREDICATE),
+    required("acceptable_barrier", &BLOCK_PREDICATE),
+]);

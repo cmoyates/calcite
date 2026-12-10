@@ -12,7 +12,7 @@ use crate::chunk::HeightmapKind;
 use crate::definition::{Anchor, NoiseDef};
 use crate::noise::{NoiseStack, NormalNoise};
 use crate::feature::traits::FluidKind;
-pub use crate::feature::cave_defs::{ClusterDef, LargeDripstoneDef, PatchDef, RootSystemDef, SculkPatchDef, SpeleothemDef};
+pub use crate::feature::cave_defs::{ClusterDef, CrevasseDef, ClusterPlacementMode, LargeSpeleothemDef, PatchDef, RootSystemDef, SculkPatchDef, SpeleothemDef};
 pub use crate::feature::template_defs::{FossilDef, TemplateEntryDef, TemplateFeatureDef};
 pub use crate::feature::nether_defs::{ColumnsDef, FungusDef, NeighborSpreadDef, PatchySquareDef, PillarDef};
 pub use crate::feature::tree::defs::{
@@ -82,6 +82,8 @@ pub enum PredicateDef {
     HeightRange { min: Anchor, max: Anchor },
     MatchingBiomes(IdSet<Biome>),
     VolumeMatch { min: [i32; 3], max: [i32; 3], predicate: &'static PredicateDef },
+    /// 26.4 BelowHeightmapPredicate.
+    BelowHeightmap(crate::HeightmapKind),
 }
 
 pub enum RuleTestDef {
@@ -257,7 +259,8 @@ pub enum FeatureDef {
     BlockBlob { state: StateId, can_place_on: PredicateDef },
     Speleothem(&'static SpeleothemDef),
     SpeleothemCluster(&'static ClusterDef),
-    LargeDripstone(&'static LargeDripstoneDef),
+    LargeSpeleothem(&'static LargeSpeleothemDef),
+    Crevasse(&'static CrevasseDef),
     VegetationPatch(&'static PatchDef),
     RootSystem(&'static RootSystemDef),
     SculkPatch(SculkPatchDef),

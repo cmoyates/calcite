@@ -52,6 +52,15 @@ impl<'r> Materials<'r> {
         }
     }
 
+    /// The block a rule ends in: a block rule, or a sequence whose last rule ends in one.
+    pub fn trailing_block(&self, rule: RuleId) -> Option<calcite_data::BlockState> {
+        match self.rules.get(usize::from(rule))?.as_ref()? {
+            RuleDef::Block(state) => Some(*state),
+            RuleDef::Sequence(rules) => self.trailing_block(*rules.last()?),
+            _ => None,
+        }
+    }
+
     fn condition(&mut self, value: &Value, density: &mut Density) -> ConditionId {
         match value {
             Value::Reference(id) => *self.condition_ids.get(id.as_str()).unwrap_or_else(|| panic!("the material condition {id} is bound")),
