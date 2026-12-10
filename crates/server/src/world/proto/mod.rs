@@ -102,7 +102,13 @@ impl Proto {
         self.retrogen.is_some()
     }
 
+    /// ChunkStep.completeChunkGeneration + ProtoChunk.updateRetroGenStatus (26.4): an upgrading chunk
+    /// skips ahead past every status it doesn't rerun, and drops its retrogen once at the target.
     pub fn set_status(&mut self, status: ChunkStatus) {
+        if status <= self.status {
+            return;
+        }
+        let status = self.retrogen.as_ref().map_or(status, |retrogen| retrogen.next_status(status));
         self.status = status;
         self.unsaved = true;
         if self.retrogen.as_ref().is_some_and(|retrogen| status >= retrogen.target) {

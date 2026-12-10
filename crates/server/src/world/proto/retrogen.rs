@@ -50,6 +50,20 @@ impl SavedRetrogen {
         tag.insert(KEY.to_owned(), Tag::Compound(saved));
     }
 
+    /// RetroGen.getNextStatus: advance until a status that reruns, or the target.
+    pub fn next_status(&self, mut status: ChunkStatus) -> ChunkStatus {
+        while status < self.target {
+            let Some(next) = status.next() else {
+                return status;
+            };
+            if self.statuses_to_rerun.contains(&next) {
+                return status;
+            }
+            status = next;
+        }
+        self.target
+    }
+
     pub fn raw(&self) -> Retrogen {
         Retrogen::new(self.missing_bedrock.iter().map(|&word| word as u64).collect())
     }
@@ -70,5 +84,27 @@ fn longs(tag: &Tag) -> Option<Vec<i64>> {
         Tag::ByteArray(bytes) => Some(bytes.iter().map(|&byte| i64::from(byte)).collect()),
         Tag::List(list) => list.iter().map(Tag::long_value).collect(),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn retrogen(target: ChunkStatus, statuses_to_rerun: Vec<ChunkStatus>) -> SavedRetrogen {
+        SavedRetrogen { target, statuses_to_rerun, below_zero: false, missing_bedrock: Vec::new() }
+    }
+
+    #[test]
+    fn upgraded_full_chunk_skips_to_full_after_biomes() {
+        let upgraded = retrogen(ChunkStatus::Full, vec![ChunkStatus::Biomes]);
+        assert_eq!(upgraded.next_status(ChunkStatus::Biomes), ChunkStatus::Full);
+    }
+
+    #[test]
+    fn below_zero_chunk_stops_before_each_rerun() {
+        let upgraded = retrogen(ChunkStatus::Full, vec![ChunkStatus::Biomes, ChunkStatus::Spawn, ChunkStatus::Full]);
+        assert_eq!(upgraded.next_status(ChunkStatus::Biomes), ChunkStatus::Light);
+        assert_eq!(upgraded.next_status(ChunkStatus::Spawn), ChunkStatus::Spawn);
     }
 }

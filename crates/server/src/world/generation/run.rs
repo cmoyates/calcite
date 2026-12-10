@@ -26,6 +26,9 @@ impl Level {
 
     pub(in crate::world) fn run_step(&mut self, index: usize, step: Step, mobs: OriginalMobs) -> Ran {
         let Step { pos, status } = step;
+        if self.passes_through(pos, status) {
+            return Ran::Done;
+        }
         match status {
             ChunkStatus::Spawn => {
                 if !self.protos.get(&pos).is_some_and(Proto::is_upgrading) {
@@ -314,6 +317,17 @@ impl Level {
         if let Some(draft) = self.drafts.remove(&pos) {
             self.protos.insert(pos, draft.into_proto());
         }
+    }
+
+    /// ChunkGenerationTask.scheduleChunkInLayer: a chunk already at the status (an upgrading chunk that
+    /// skipped ahead) takes the LOADING_PYRAMID step, which does nothing until initialize_light.
+    fn passes_through(&self, pos: ChunkPos, status: ChunkStatus) -> bool {
+        let persisted = match (self.drafts.get(&pos), self.protos.get(&pos)) {
+            (Some(draft), _) => draft.proto.status,
+            (None, Some(proto)) => proto.status,
+            (None, None) => return false,
+        };
+        persisted >= status && !matches!(status, ChunkStatus::InitializeLight | ChunkStatus::Light | ChunkStatus::Full)
     }
 
     fn set_status(&mut self, pos: ChunkPos, status: ChunkStatus) {
