@@ -41,7 +41,7 @@ const SOUND_PITCH: f32 = 1.0;
 
 fn position_sync(entity: &Entity) -> Effect {
     let [y_rot, x_rot] = entity.body.rotation;
-    Effect::ToTrackers(play::entity_position_sync(entity.id, &Path::Linear(entity.body.position), [y_rot, x_rot], entity.body.on_ground))
+    Effect::ToTrackers(play::entity_position_sync(entity.id, &Path::Linear(entity.body.position), [y_rot, x_rot], entity.y_head_rot(), entity.body.on_ground))
 }
 
 pub fn still_timeout(entity: &Entity) -> Option<i32> {

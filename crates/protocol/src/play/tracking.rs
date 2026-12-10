@@ -18,14 +18,15 @@ const MORE_SLOTS: u8 = 0x80;
 
 pub enum Delta<'a> {
     Linear([i16; 3]),
-    Stepped(&'a [([i16; 3], i32)]),
+    /// Steps and startImmediately (26.4: the entity needed a sync, so the client drops its old steps).
+    Stepped(&'a [([i16; 3], i32)], bool),
 }
 
 impl Delta<'_> {
     fn steps(&self) -> i32 {
         match self {
             Delta::Linear(_) => 0,
-            Delta::Stepped(steps) => steps.len() as i32,
+            Delta::Stepped(steps, _) => steps.len() as i32,
         }
     }
 
@@ -34,7 +35,8 @@ impl Delta<'_> {
             Delta::Linear(delta) => {
                 write_shorts(packet, *delta);
             }
-            Delta::Stepped(steps) => {
+            Delta::Stepped(steps, start_immediately) => {
+                packet.bool(*start_immediately);
                 for &(delta, ticks) in *steps {
                     packet.varint(ticks);
                     write_shorts(packet, delta);
@@ -46,7 +48,8 @@ impl Delta<'_> {
 
 pub enum Path<'a> {
     Linear([f64; 3]),
-    Stepped(&'a [([f64; 3], i32)]),
+    /// Steps and startImmediately, as in [`Delta::Stepped`].
+    Stepped(&'a [([f64; 3], i32)], bool),
 }
 
 pub struct Spawned {
@@ -141,7 +144,7 @@ pub fn move_entity_rot(id: i32, [y_rot, x_rot]: [i8; 2], on_ground: bool) -> Vec
     packet.finish()
 }
 
-pub fn entity_position_sync(id: i32, path: &Path, [y_rot, x_rot]: [f32; 2], on_ground: bool) -> Vec<u8> {
+pub fn entity_position_sync(id: i32, path: &Path, [y_rot, x_rot]: [f32; 2], head: f32, on_ground: bool) -> Vec<u8> {
     let mut packet = PacketWriter::new(clientbound::ENTITY_POSITION_SYNC);
     packet.varint(id);
     match path {
@@ -149,15 +152,16 @@ pub fn entity_position_sync(id: i32, path: &Path, [y_rot, x_rot]: [f32; 2], on_g
             packet.varint(PATH_LINEAR);
             write_doubles(&mut packet, *position);
         }
-        Path::Stepped(steps) => {
+        Path::Stepped(steps, start_immediately) => {
             packet.varint(PATH_STEPPED).varint(steps.len() as i32);
             for &(position, ticks) in *steps {
                 write_doubles(&mut packet, position);
                 packet.varint(ticks);
             }
+            packet.bool(*start_immediately);
         }
     }
-    packet.f32(y_rot).f32(x_rot).bool(on_ground);
+    packet.f32(y_rot).f32(x_rot).f32(head).bool(on_ground);
     packet.finish()
 }
 

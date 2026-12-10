@@ -248,7 +248,7 @@ impl Entity {
         }
     }
 
-    fn y_head_rot(&self) -> f32 {
+    pub(crate) fn y_head_rot(&self) -> f32 {
         if matches!(self.behavior, Behavior::Mob(_)) { self.body.head } else { 0.0 }
     }
 

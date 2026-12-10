@@ -11,7 +11,8 @@
 # from its item's `createDispenseConfig`; dispense-spread is the triangle spread of the three level random draws
 # its item's `asProjectile` makes for a direction that `shoot` then replaces.
 [dispense]
-reach = 0.7
+# 26.4 ShootProjectileDispenseBehavior.Builder scale: 0.7F widened (default_projectile.json).
+reach = 0.699999988079071
 lift = 0.1
 power = 1.1
 uncertainty = 6.0

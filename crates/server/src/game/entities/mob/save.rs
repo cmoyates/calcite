@@ -106,6 +106,7 @@ impl MobState {
             MobKind::Nether(nether) => nether.save(data, put),
             MobKind::Pig(_) | MobKind::Cow(_) | MobKind::Guardian(_) | MobKind::ArmorStand(_) | MobKind::Mannequin(_) => {}
         }
+        super::steering::save_steering(&self.kind, data, put);
     }
 
     pub fn load(&mut self, (tick_count, block): (i32, [i32; 3]), tag: &Compound, data: &mut SynchedData, random: &mut LegacyRandom) {
@@ -218,6 +219,7 @@ impl MobState {
             MobKind::Nether(nether) => nether.load(tag, data, &mut self.living.attributes),
             MobKind::Pig(_) | MobKind::Cow(_) | MobKind::Guardian(_) | MobKind::ArmorStand(_) | MobKind::Mannequin(_) => {}
         }
+        super::steering::load_steering(&mut self.kind, tag, data);
         super::hostile::load_creaking_home(self, tag, data);
         if matches!(self.kind, MobKind::Villager(_)) {
             super::thinker::remake_brain(self, data, random);

@@ -21,6 +21,8 @@ struct Place {
 
 struct Path {
     stepped: bool,
+    /// 26.4 startImmediately.
+    immediate: bool,
     points: Vec<Point>,
 }
 
@@ -74,7 +76,7 @@ impl Places {
             (play_out::MOVE_ENTITY_ROT, Some(place)) => {
                 let ground = reader.bool().expect("on ground");
                 let rotation = [reader.u8().expect("y rotation"), reader.u8().expect("x rotation")];
-                (Path { stepped: false, points: vec![place.position] }, rotation, ground)
+                (Path { stepped: false, immediate: false, points: vec![place.position] }, rotation, ground)
             }
             (_, Some(place)) => shifted(id, &mut reader, place),
         };
@@ -86,6 +88,7 @@ impl Places {
         }
         let kind = match (still, path.stepped) {
             (true, _) => "in place",
+            (false, true) if path.immediate => "stepped now",
             (false, true) => "stepped",
             (false, false) => "linear",
         };
@@ -99,6 +102,7 @@ fn shifted(id: i32, reader: &mut Reader, place: Place) -> (Path, [u8; 2], bool) 
     let ground = properties & ON_GROUND != 0;
     let steps = (properties as u32 >> STEP_COUNT_SHIFT) as i32;
     let mut at = place.position;
+    let immediate = steps > 0 && reader.bool().expect("start immediately");
     let points = deltas(reader, steps)
         .into_iter()
         .map(|delta| {
@@ -111,7 +115,7 @@ fn shifted(id: i32, reader: &mut Reader, place: Place) -> (Path, [u8; 2], bool) 
     } else {
         place.rotation
     };
-    (Path { stepped: steps > 0, points }, rotation, ground)
+    (Path { stepped: steps > 0, immediate, points }, rotation, ground)
 }
 
 fn synced(reader: &mut Reader) -> (Path, [u8; 2], bool) {
@@ -124,11 +128,13 @@ fn synced(reader: &mut Reader) -> (Path, [u8; 2], bool) {
                 at
             })
             .collect();
-        Path { stepped: true, points }
+        let immediate = reader.bool().expect("start immediately");
+        Path { stepped: true, immediate, points }
     } else {
-        Path { stepped: false, points: vec![point(reader)] }
+        Path { stepped: false, immediate: false, points: vec![point(reader)] }
     };
     let rotation = packed_rotation(reader);
+    reader.f32().expect("head rotation");
     (path, rotation, reader.bool().expect("on ground"))
 }
 
