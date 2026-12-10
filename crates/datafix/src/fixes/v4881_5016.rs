@@ -49,7 +49,6 @@ pub fn register(out: &mut Vec<(u32, FixFn)>) {
             reread(output, Ty::BlockEntity, pot);
         });
     }));
-    out.push((49970, |cx| cx.each_out(Ty::Chunk, blending_data)));
     out.push((50020, |cx| {
         for sign in ["minecraft:sign", "minecraft:hanging_sign"] {
             cx.block_entity(sign, |block_entity| set(block_entity, "allow_op_features", boolean(true)));
@@ -112,23 +111,6 @@ fn unpack_decorations(original: Tag) -> Tag {
         sides.insert((*side).to_owned(), compound([("id", string(id))]));
     }
     Tag::Compound(sides)
-}
-
-fn blending_data(chunk: &mut Tag) {
-    remove(chunk, "blending_data");
-    let overworld = get(chunk, "__context").and_then(|context| text(get(context, "dimension"))) == Some("minecraft:overworld");
-    if !overworld || get(chunk, "Status").is_none() {
-        return;
-    }
-    let skipped = |status: String| matches!(namespaced(&status).as_str(), "minecraft:empty" | "minecraft:structure_starts" | "minecraft:structure_references" | "minecraft:biomes");
-    let range = if !skipped(as_string(get(chunk, "Status"), "empty")) {
-        Some((-64, 384))
-    } else {
-        get(chunk, "below_zero_retrogen").filter(|retrogen| !skipped(as_string(get(retrogen, "target_status"), "empty"))).map(|_| (0, 256))
-    };
-    if let Some((min_y, height)) = range {
-        set(chunk, "blending_data", compound([("min_section", Tag::Int(min_y >> 4)), ("max_section", Tag::Int((min_y + height) >> 4))]));
-    }
 }
 
 fn height_value(height: &Tag) -> Tag {
