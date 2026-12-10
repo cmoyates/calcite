@@ -72,9 +72,14 @@ fn terrain(noise: &Noise, last: &mut LastResult, generated: &Starts, [x, z]: [i3
         let beardifier = Beardifier::for_structures_in_chunk(position, &references, |structure, source| {
             starts_in(generated, source).iter().find(|start| start.structure == structure)
         });
-        noise
-            .noise
-            .build_terrain_near_structures(noise.state, biomes, noise.source, (last, &mut carver_biomes), Some(&beardifier), &mut chunk);
+        calcite_worldgen::upscale_biomes(biomes, &mut chunk);
+        noise.noise.build_blended_terrain(
+            noise.state,
+            noise.source,
+            (last, &mut carver_biomes),
+            (Some(&beardifier as &dyn calcite_worldgen::ContextSampler), None),
+            &mut chunk,
+        );
         region.push(chunk);
     }
     region

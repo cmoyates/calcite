@@ -4,7 +4,8 @@ use calcite_parity::{compare_lines, run_java};
 use calcite_worldgen::biome::biome_name;
 use calcite_worldgen::definition::{CLIMATE_BIOMES, CLIMATE_PRESETS, settings};
 use calcite_worldgen::{
-    BiomeRegion, BiomeSource, CarverBiomes, HeightmapKind, LastResult, NoiseGenerator, ParameterList, ProtoChunk, RandomState,
+    BiomeRegion, BiomeSource, CarverBiomes, ChunkStatus, HeightmapKind, LastResult, NoiseGenerator, ParameterList, ProtoChunk, RandomState,
+    upscale_biomes,
 };
 
 const SEEDS: [i64; 6] = [0, 1, -1, 42, 123_456_789, -8_935_476_845_738_935];
@@ -66,19 +67,22 @@ impl Lists {
     }
 }
 
-fn region(source: &BiomeSource, state: &RandomState, last: &mut LastResult, name: &str, [x, z]: [i32; 2]) -> Vec<ProtoChunk> {
+/// The center of 3x3 chunks at noise_biomes, upscaled to block biomes (26.4 upscaleBiomes).
+fn center(seed: i64, source: &BiomeSource, state: &RandomState, last: &mut LastResult, name: &str, [x, z]: [i32; 2]) -> ProtoChunk {
     let [min_y, height] = dimension(name);
-    (0..9)
+    let mut chunks: Vec<ProtoChunk> = (0..9)
         .map(|index| {
             let mut chunk = ProtoChunk::new(x + index % 3 - 1, z + index / 3 - 1, min_y, height);
             source.create_biomes(state, &mut chunk, last);
+            chunk.set_status(ChunkStatus::NoiseBiomes);
             chunk
         })
-        .collect()
-}
-
-fn biome_region(seed: i64, chunks: &[ProtoChunk]) -> BiomeRegion {
-    BiomeRegion::new(seed, std::array::from_fn(|index| &chunks[index]))
+        .collect();
+    let region = BiomeRegion::new(seed, std::array::from_fn(|index| &chunks[index]));
+    let mut center = chunks.swap_remove(4);
+    upscale_biomes(&region, &mut center);
+    center.set_status(ChunkStatus::Biomes);
+    center
 }
 
 fn run_length<T: PartialEq + std::fmt::Display>(values: impl Iterator<Item = T>) -> String {
@@ -101,6 +105,10 @@ fn run_length<T: PartialEq + std::fmt::Display>(values: impl Iterator<Item = T>)
 }
 
 fn print(out: &mut Vec<String>, prefix: &str, chunk: &ProtoChunk) {
+    let (min_quart_y, quart_height) = (chunk.min_y() >> 2, chunk.height() >> 2);
+    let quarts = (0..quart_height).flat_map(|y| (0..4).flat_map(move |z| (0..4).map(move |x| [x, y, z])));
+    let names = run_length(quarts.map(|[x, y, z]| biome_name(chunk.noise_biome([(chunk.x() << 2) + x, min_quart_y + y, (chunk.z() << 2) + z]))));
+    out.push(format!("{prefix} noise_biomes={names}"));
     for index in 0..chunk.section_count() {
         let section = chunk.section(index);
         let section_y = chunk.section_y(index);
@@ -113,8 +121,9 @@ fn print(out: &mut Vec<String>, prefix: &str, chunk: &ProtoChunk) {
             }
         }
         out.push(format!("{prefix} section {section_y} blocks={}", hash as i64));
-        let biomes = (0..4).flat_map(|y| (0..4).flat_map(move |z| (0..4).map(move |x| [x, y, z])));
-        let names = run_length(biomes.map(|[x, y, z]| biome_name(section.biome(x, y, z))));
+        let block_biomes = section.block_biomes().expect("the chunk has block biomes");
+        let biomes = (0..16).flat_map(|y| (0..16).flat_map(move |z| (0..16).map(move |x| [x, y, z])));
+        let names = run_length(biomes.map(|[x, y, z]| biome_name(block_biomes.get(x, y, z))));
         out.push(format!("{prefix} section {section_y} biomes={names}"));
         let marks = chunk.post_processing(index);
         let post = marks.iter().fold(FNV_OFFSET, |hash, &mark| fnv(hash, i64::from(mark)));
@@ -165,12 +174,8 @@ impl Coverage {
                     }
                 }
             }
-            for y in 0..4 {
-                for z in 0..4 {
-                    for x in 0..4 {
-                        self.biomes.insert(biome_name(section.biome(x, y, z)));
-                    }
-                }
+            if let Some(biomes) = section.block_biomes() {
+                self.biomes.extend(biomes.palette().iter().map(|&biome| biome_name(biome)));
             }
             marks += chunk.post_processing(index).len();
         }
@@ -220,24 +225,14 @@ fn chunks_match_vanilla() {
                 let (source, last) = lists.source(name);
                 let mut unused = LastResult::default();
                 let last = last.unwrap_or(&mut unused);
-                let mut chunks = region(&source, &state, last, name, pos);
-                let biomes = biome_region(seed, &chunks);
-                let chunk = &mut chunks[4];
-                let mut noise = generator.noise_chunk(&state, chunk);
-                if let Some(noise) = &mut noise {
-                    generator.fill_from_noise(&state, noise, chunk);
-                }
-                print(&mut out, &format!("{prefix} noise"), chunk);
-                if let Some(noise) = &mut noise {
-                    generator.build_surface(&state, noise, &biomes, chunk);
-                }
-                print(&mut out, &format!("{prefix} surface"), chunk);
-                if let Some(noise) = &mut noise {
-                    generator.carve_cached(&state, noise, &source, last, &mut carver_biomes, chunk);
-                }
-                print(&mut out, &format!("{prefix} carvers"), chunk);
-                print_final(&mut out, &format!("{prefix} terrain"), chunk);
-                coverage.add(chunk);
+                let mut uncarved = center(seed, &source, &state, last, name, pos);
+                generator.fill_uncarved(&state, &mut uncarved);
+                print(&mut out, &format!("{prefix} fill"), &uncarved);
+                let mut chunk = center(seed, &source, &state, last, name, pos);
+                generator.build_terrain(&state, &source, last, &mut carver_biomes, &mut chunk);
+                print(&mut out, &format!("{prefix} terrain"), &chunk);
+                print_final(&mut out, &format!("{prefix} terrain"), &mut chunk);
+                coverage.add(&chunk);
             }
         }
     }

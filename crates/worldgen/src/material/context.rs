@@ -1,7 +1,8 @@
 use std::sync::{Arc, RwLock};
 
 use crate::biome::Biome;
-use crate::biome_manager::{BiomeMask, BiomeRegion, zoomed_quart};
+use crate::biome_manager::BiomeMask;
+use crate::chunk::BlockBiomes;
 use crate::compile::Function;
 use crate::context::{Buffer, SamplerContext};
 use crate::definition::{Anchor, ConditionDef, material_conditions};
@@ -13,20 +14,12 @@ use crate::volume::Volume;
 
 const BELOW_PRELIMINARY_SURFACE: i32 = 8;
 
-pub enum Biomes<'r> {
-    Region(&'r BiomeRegion),
-    Zoomed {
-        seed: i64,
-        resolver: &'r mut dyn FnMut([i32; 3]) -> Biome,
-    },
-}
+/// 26.4: the material rules read the chunk's own block biomes.
+pub struct Biomes<'r>(pub &'r BlockBiomes);
 
 impl Biomes<'_> {
     fn biome(&mut self, x: i32, y: i32, z: i32) -> Biome {
-        match self {
-            Biomes::Region(region) => region.biome(x, y, z),
-            Biomes::Zoomed { seed, resolver } => resolver(zoomed_quart([x, y, z], *seed)),
-        }
+        self.0.biome(x, y, z)
     }
 }
 
@@ -46,7 +39,7 @@ struct Memo {
 pub(super) struct Context<'r, 'c> {
     pub(super) system: &'r MaterialSystem,
     state: &'r RandomState,
-    samplers: &'r mut SamplerContext<'c>,
+    pub(super) samplers: &'r mut SamplerContext<'c>,
     biomes: Biomes<'r>,
     generation: Generation,
     expected: Volume,
@@ -110,10 +103,8 @@ impl<'r, 'c> Context<'r, 'c> {
         generation: Generation,
         expected: Volume,
     ) -> Context<'r, 'c> {
-        let possible = match &biomes {
-            Biomes::Region(region) => Some(region.possible_biomes()),
-            Biomes::Zoomed { .. } => None,
-        };
+        let possible_mask = BiomeMask::of(biomes.0.in_palette());
+        let possible = Some(&possible_mask);
         let biome_masks = biome_masks();
         let biome_answers = material_conditions()
             .iter()

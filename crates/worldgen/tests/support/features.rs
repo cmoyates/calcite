@@ -56,7 +56,8 @@ pub fn terrain(
     let mut region = Vec::new();
     for (index, biomes) in biomes.iter().enumerate() {
         let mut chunk = chunks[around(index, 4)].take().expect("each chunk gets its terrain once");
-        generator.build_terrain(state, biomes, source, last, carver_biomes, &mut chunk);
+        calcite_worldgen::upscale_biomes(biomes, &mut chunk);
+        generator.build_terrain(state, source, last, carver_biomes, &mut chunk);
         region.push(chunk);
     }
     region

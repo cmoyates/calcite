@@ -30,8 +30,38 @@ impl CarvingMask {
     }
 
     pub fn carve(&mut self, x: i32, y: i32, z: i32) {
-        let index = (y - self.min_y) as usize + (z + (x << 4)) as usize * self.height;
+        let index = self.index(x, y, z);
         self.words[index / WORD_BITS] |= 1 << (index % WORD_BITS);
+    }
+
+    fn index(&self, x: i32, y: i32, z: i32) -> usize {
+        (y - self.min_y) as usize + (z + (x << 4)) as usize * self.height
+    }
+
+    /// CarvingMask.applyFilter: clears every carved block the filter rejects.
+    pub fn apply_filter(&mut self, filter: impl Fn(i32, i32, i32) -> bool) {
+        if self.is_empty() {
+            return;
+        }
+        for x in 0..16 {
+            for z in 0..16 {
+                for y in self.min_y..=self.max_y {
+                    let index = self.index(x, y, z);
+                    if self.words[index / WORD_BITS] >> (index % WORD_BITS) & 1 != 0 && !filter(x, y, z) {
+                        self.words[index / WORD_BITS] &= !(1 << (index % WORD_BITS));
+                    }
+                }
+            }
+        }
+    }
+
+    /// CarvingMask.Column.isCarved for column (x, z).
+    pub fn is_carved(&self, x: i32, y: i32, z: i32) -> bool {
+        if y < self.min_y || y > self.max_y {
+            return false;
+        }
+        let index = self.index(x, y, z);
+        self.words[index / WORD_BITS] >> (index % WORD_BITS) & 1 != 0
     }
 
     pub fn is_empty(&self) -> bool {

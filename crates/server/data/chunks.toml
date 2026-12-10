@@ -89,12 +89,9 @@ generation = [{ status = "minecraft:empty", radius = 8 }]
 [statuses."minecraft:biomes"]
 generation = [{ status = "minecraft:noise_biomes", radius = 1 }]
 
-# Vanilla 26.4 needs only structure_starts here: its ChunkTerrainBuilder resolves biomes from the climate
-# sampler. Calcite's terrain still zooms the 3x3 chunks' stored noise biomes, so it also waits for those.
 [statuses."minecraft:terrain"]
 generation = [
     { status = "minecraft:structure_starts", radius = 8 },
-    { status = "minecraft:noise_biomes", radius = 1 },
 ]
 write-radius = 0
 

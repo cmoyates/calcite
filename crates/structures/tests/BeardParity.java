@@ -39,20 +39,20 @@ import net.minecraft.world.level.levelgen.structure.TerrainAdjustment;
 final class BeardParity {
     static final int STARTS_PER_FAMILY = 2;
 
-    static Method doFill;
-    static Field fluidPicker;
+    static Method createNoiseChunk;
     static Field kernel;
     static Field rigids;
     static Field junctions;
 
     static void setup() throws Exception {
-        doFill = NoiseBasedChunkGenerator.class.getDeclaredMethod("doFill", NoiseChunk.class, net.minecraft.world.level.chunk.ChunkAccess.class);
-        fluidPicker = NoiseBasedChunkGenerator.class.getDeclaredField("globalFluidPicker");
+        createNoiseChunk = NoiseBasedChunkGenerator.class.getDeclaredMethod(
+            "createNoiseChunk", RandomState.class, DensityVolume.class, net.minecraft.util.context.ContextMap.class
+        );
         kernel = Beardifier.class.getDeclaredField("BEARD_KERNEL");
         rigids = Beardifier.class.getDeclaredField("pieces");
         junctions = Beardifier.class.getDeclaredField("junctions");
-        doFill.setAccessible(true);
-        for (Field field : new Field[] {fluidPicker, kernel, rigids, junctions}) {
+        createNoiseChunk.setAccessible(true);
+        for (Field field : new Field[] {kernel, rigids, junctions}) {
             field.setAccessible(true);
         }
     }
@@ -173,11 +173,24 @@ final class BeardParity {
             }
             out.println(line + " density=" + hash);
             DensityVolume volume = new DensityVolume(16, noise.height(), 16, pos.getMinBlockX(), noise.minY(), pos.getMinBlockZ());
-            Aquifer.FluidPicker picker = ((Supplier<Aquifer.FluidPicker>) fluidPicker.get(dimension.noise())).get();
-            try (NoiseChunk noiseChunk = new NoiseChunk(state, beardifier, settings, picker, Blender.empty(), volume)) {
-                doFill.invoke(dimension.noise(), noiseChunk, chunk);
+            net.minecraft.util.context.ContextMap fields = net.minecraft.util.context.ContextMap.builder().set(Beardifier.CONTEXT_KEY, beardifier).build();
+            try (NoiseChunk noiseChunk = (NoiseChunk) createNoiseChunk.invoke(dimension.noise(), state, volume, fields)) {
+                long columns = 0xcbf29ce484222325L;
+                for (int x = 0; x < 16; x++) {
+                    for (int z = 0; z < 16; z++) {
+                        net.minecraft.world.level.levelgen.NoiseColumn column = noiseChunk.prepareColumn(x, z);
+                        columns = fnv(columns, column.topIndexY());
+                        columns = fnv(columns, column.surfaceGradientX());
+                        columns = fnv(columns, column.surfaceGradientZ());
+                        for (int y = 0; y <= column.topIndexY(); y++) {
+                            BlockState block = column.getBlockForIndex(y);
+                            columns = fnv(columns, block == null ? -1 : Block.BLOCK_STATE_REGISTRY.getId(block));
+                            columns = fnv(columns, column.scheduleFluidUpdateForIndex(y) ? 1 : 0);
+                        }
+                    }
+                }
+                out.println(line + " columns=" + columns);
             }
-            print(out, line, chunk);
         }
     }
 

@@ -28,16 +28,31 @@ pub fn deg_to_rad_float_pi(degrees: f32) -> f32 {
     degrees * std::f32::consts::PI / 180.0
 }
 
+/// 26.4 Mth.sin: the nearest table step, odd around zero.
 pub fn sin(radians: f64) -> f32 {
-    table((radians * STEPS_PER_RADIAN) as i64)
+    if radians >= 0.0 {
+        table((radians * STEPS_PER_RADIAN + ROUNDING) as i64)
+    } else {
+        -table((-radians * STEPS_PER_RADIAN + ROUNDING) as i64)
+    }
 }
 
+/// 26.4 Mth.cos: the nearest table step, even around zero.
 pub fn cos(radians: f64) -> f32 {
-    table((radians * STEPS_PER_RADIAN + QUARTER_TURN) as i64)
+    let steps = if radians >= 0.0 { radians } else { -radians } * STEPS_PER_RADIAN;
+    table((steps + QUARTER_TURN + ROUNDING) as i64)
 }
 
-static SINES: LazyLock<Vec<f32>> =
-    LazyLock::new(|| (0..TABLE_SIZE).map(|index| calcite_math::sin(index as f64 / STEPS_PER_RADIAN) as f32).collect());
+const ROUNDING: f64 = 0.5;
+
+static SINES: LazyLock<Vec<f32>> = LazyLock::new(|| {
+    let mut sines: Vec<f32> = (0..TABLE_SIZE).map(|index| calcite_math::sin(index as f64 / STEPS_PER_RADIAN) as f32).collect();
+    // 26.4 makes the quadrant points exact.
+    for (quadrant, value) in [0.0, 1.0, 0.0, -1.0].into_iter().enumerate() {
+        sines[quadrant * QUARTER_TURN as usize] = value;
+    }
+    sines
+});
 
 fn table(step: i64) -> f32 {
     SINES[(step & (TABLE_SIZE - 1)) as usize]

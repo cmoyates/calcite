@@ -291,6 +291,31 @@ impl Section {
     }
 }
 
+/// A chunk's block biomes, taken out of it.
+pub struct BlockBiomes {
+    x: i32,
+    z: i32,
+    min_y: i32,
+    sections: Vec<Option<SectionBiomes>>,
+}
+
+impl BlockBiomes {
+    /// ChunkAccess.getBiome: y clamped into the chunk.
+    pub fn biome(&self, x: i32, y: i32, z: i32) -> Biome {
+        let max_y = self.min_y + self.sections.len() as i32 * 16 - 1;
+        let y = y.clamp(self.min_y, max_y);
+        match &self.sections[((y - self.min_y) >> 4) as usize] {
+            Some(biomes) => biomes.get(x, y, z),
+            None => panic!("chunk {},{} is read for block biomes before its biomes status", self.x, self.z),
+        }
+    }
+
+    /// ChunkAccess.collectBiomesInPalette.
+    pub fn in_palette(&self) -> impl Iterator<Item = Biome> + '_ {
+        self.sections.iter().flatten().flat_map(|biomes| biomes.palette.iter().copied())
+    }
+}
+
 #[derive(Clone)]
 pub struct ChunkBiomes {
     x: i32,
@@ -640,6 +665,27 @@ impl ProtoChunk {
             Some(biomes) => biomes.get(x, y, z),
             None => panic!("chunk {},{} is read for block biomes before its biomes status", self.x, self.z),
         }
+    }
+
+    /// Moves the block biomes out, for reading while the blocks are written; give them back with
+    /// `restore_block_biomes`.
+    pub fn take_block_biomes(&mut self) -> BlockBiomes {
+        BlockBiomes {
+            x: self.x,
+            z: self.z,
+            min_y: self.min_y,
+            sections: self.sections.iter_mut().map(|section| section.block_biomes.take()).collect(),
+        }
+    }
+
+    pub fn restore_block_biomes(&mut self, biomes: BlockBiomes) {
+        for (section, biomes) in self.sections.iter_mut().zip(biomes.sections) {
+            section.block_biomes = biomes;
+        }
+    }
+
+    pub fn copy_heightmap(&mut self, from: HeightmapKind, to: HeightmapKind) {
+        self.heightmaps[to as usize] = self.heightmaps[from as usize].clone();
     }
 
     pub fn has_block_biomes(&self) -> bool {

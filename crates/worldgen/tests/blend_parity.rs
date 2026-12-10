@@ -286,10 +286,16 @@ fn print(out: &mut Vec<String>, prefix: &str, chunk: &mut ProtoChunk) {
                 }
             }
         }
-        let names: Vec<&str> = (0..4)
-            .flat_map(|y| (0..4).flat_map(move |z| (0..4).map(move |x| [x, y, z])))
-            .map(|[x, y, z]| biome_name(section.biome(x, y, z)))
-            .collect();
+        let block_biomes = section.block_biomes().expect("the chunk has block biomes");
+        let mut runs: Vec<(&str, usize)> = Vec::new();
+        for [x, y, z] in (0..16).flat_map(|y| (0..16).flat_map(move |z| (0..16).map(move |x| [x, y, z]))) {
+            let name = biome_name(block_biomes.get(x, y, z));
+            match runs.last_mut() {
+                Some((previous, run)) if *previous == name => *run += 1,
+                _ => runs.push((name, 1)),
+            }
+        }
+        let names: Vec<String> = runs.iter().map(|(name, run)| format!("{name}*{run}")).collect();
         let marks = chunk.post_processing(index);
         let post = marks.iter().fold(FNV_OFFSET, |hash, &mark| fnv(hash, i64::from(mark)));
         out.push(format!("{prefix} section {section_y} blocks={} post={}:{}", hash as i64, marks.len(), post as i64));
@@ -341,9 +347,10 @@ impl Generation<'_> {
         print_blender(out, &prefix, center.as_ref(), [x, z]);
         let region = BiomeRegion::new(self.seed, std::array::from_fn(|index| &chunks[index]));
         let chunk = &mut chunks[4];
+        calcite_worldgen::upscale_biomes(&region, chunk);
         self.generator.build_blended_terrain(
             &self.state,
-            (&region, &self.source),
+            &self.source,
             (&mut self.last, &mut self.carver_biomes),
             (None, center.as_ref()),
             chunk,

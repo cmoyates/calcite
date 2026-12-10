@@ -62,22 +62,21 @@ impl FlatTerrain {
             .map(|(index, state)| (index, *state))
     }
 
-    pub fn base_height(&self, kind: HeightmapKind, [min_y, height]: [i32; 2]) -> i32 {
-        let max_y = min_y + height - 1;
-        let top = (self.layers.len() as i64 - 1).min(i64::from(max_y));
-        let mut index = top;
-        while index >= 0 {
-            if self.layer(index as usize).is_some_and(|state| kind.is_opaque(state)) {
-                return min_y + index as i32 + 1;
-            }
-            index -= 1;
-        }
-        min_y
+    /// 26.4: getFirstFreeHeight on the base column.
+    pub fn base_height(&self, kind: HeightmapKind, level: [i32; 2]) -> i32 {
+        crate::base_column::first_free_height(&self.base_column(level), kind)
     }
 
     pub fn base_column(&self, [min_y, height]: [i32; 2]) -> NoiseColumn {
-        let count = self.layers.len().min(height.max(0) as usize);
-        let blocks = (0..count).map(|index| self.layer(index).unwrap_or(BlockState::AIR)).collect();
-        NoiseColumn { min_y, blocks }
+        let _ = height;
+        let mut column = NoiseColumn::new(min_y, self.layers.len() as i32);
+        for index in 0..self.layers.len() {
+            match self.layer(index) {
+                Some(state) if !state.is_air() && state.is_liquid_block() => column.set_fluid(index as i32 + min_y, state),
+                Some(state) if !state.is_air() => column.set_solid(index as i32 + min_y),
+                _ => {}
+            }
+        }
+        column
     }
 }

@@ -85,7 +85,7 @@ pub fn upscale_biomes(region: &BiomeRegion, chunk: &mut ProtoChunk) {
     let [min_quart_x, min_quart_z] = [chunk.x() << 2, chunk.z() << 2];
     let (min_x, min_z) = (chunk.x() << 4, chunk.z() << 4);
     for section in 0..chunk.section_count() {
-        let min_y = chunk.section_y(section);
+        let min_y = chunk.section_y(section) << 4;
         let min_quart_y = min_y >> 2;
         // Margin coordinates: 0 is the quart before the chunk's (or section's) first one.
         let noise = |x: i32, y: i32, z: i32| region.noise_biome(min_quart_x - 1 + x, min_quart_y - 1 + y, min_quart_z - 1 + z);
@@ -119,7 +119,9 @@ pub fn upscale_biomes(region: &BiomeRegion, chunk: &mut ProtoChunk) {
                             for x in from_x..=to_x {
                                 for z in from_z..=to_z {
                                     for y in from_y..=to_y {
-                                        biomes.set(x, y, z, region.biome(min_x + x, min_y + y, min_z + z));
+                                        let [quart_x, quart_y, quart_z] =
+                                            zoomed_quart_summed([min_x + x, min_y + y, min_z + z], region.zoom_seed, SumOrder::Xyz);
+                                        biomes.set(x, y, z, region.noise_biome(quart_x, quart_y, quart_z));
                                     }
                                 }
                             }
@@ -209,7 +211,18 @@ pub fn remembered_zoomed_quart(block: [i32; 3], seed: i64) -> [i32; 3] {
     })
 }
 
-pub fn zoomed_quart([x, y, z]: [i32; 3], seed: i64) -> [i32; 3] {
+pub fn zoomed_quart(block: [i32; 3], seed: i64) -> [i32; 3] {
+    zoomed_quart_summed(block, seed, SumOrder::Zyx)
+}
+
+/// BiomeManager sums the squared fiddled distances z first; 26.4's CachedChunkBiomeResolver sums them x first.
+#[derive(Clone, Copy)]
+enum SumOrder {
+    Zyx,
+    Xyz,
+}
+
+fn zoomed_quart_summed([x, y, z]: [i32; 3], seed: i64, order: SumOrder) -> [i32; 3] {
     let shifted = [x - 2, y - 2, z - 2];
     let parent = shifted.map(|value| value >> 2);
     let fraction = shifted.map(|value| f64::from(value & 3) / 4.0);
@@ -219,7 +232,7 @@ pub fn zoomed_quart([x, y, z]: [i32; 3], seed: i64) -> [i32; 3] {
         let even = [corner & 4 == 0, corner & 2 == 0, corner & 1 == 0];
         let cell = [0, 1, 2].map(|axis| parent[axis] + i32::from(!even[axis]));
         let offset = [0, 1, 2].map(|axis| if even[axis] { fraction[axis] } else { fraction[axis] - 1.0 });
-        let distance = fiddled_distance(seed, cell, offset);
+        let distance = fiddled_distance(seed, cell, offset, order);
         if closest_distance > distance {
             closest = corner;
             closest_distance = distance;
@@ -238,7 +251,7 @@ fn next(value: i64, addend: i64) -> i64 {
         .wrapping_add(addend)
 }
 
-fn fiddled_distance(seed: i64, [x, y, z]: [i32; 3], [dx, dy, dz]: [f64; 3]) -> f64 {
+fn fiddled_distance(seed: i64, [x, y, z]: [i32; 3], [dx, dy, dz]: [f64; 3], order: SumOrder) -> f64 {
     let mut value = seed;
     for coordinate in [x, y, z, x, y, z] {
         value = next(value, i64::from(coordinate));
@@ -248,7 +261,10 @@ fn fiddled_distance(seed: i64, [x, y, z]: [i32; 3], [dx, dy, dz]: [f64; 3]) -> f
     let fiddle_y = fiddle(value);
     value = next(value, seed);
     let fiddle_z = fiddle(value);
-    square(dz + fiddle_z) + square(dy + fiddle_y) + square(dx + fiddle_x)
+    match order {
+        SumOrder::Zyx => square(dz + fiddle_z) + square(dy + fiddle_y) + square(dx + fiddle_x),
+        SumOrder::Xyz => square(dx + fiddle_x) + square(dy + fiddle_y) + square(dz + fiddle_z),
+    }
 }
 
 fn fiddle(value: i64) -> f64 {

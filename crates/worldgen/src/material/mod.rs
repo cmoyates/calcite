@@ -1,7 +1,7 @@
 mod bands;
 mod context;
 mod rules;
-mod surface;
+mod terrain;
 
 pub use context::Biomes;
 
@@ -39,7 +39,6 @@ struct ExtensionNoises {
 }
 
 pub struct MaterialSystem {
-    default_block: BlockState,
     sea_level: i32,
     root: RuleId,
     preliminary_surface: Function,
@@ -74,7 +73,6 @@ impl MaterialSystem {
     ) -> MaterialSystem {
         let noise_random = seeding.positional();
         let mut system = MaterialSystem {
-            default_block: settings.default_block,
             sea_level: settings.sea_level,
             root: settings.material_rule,
             preliminary_surface,

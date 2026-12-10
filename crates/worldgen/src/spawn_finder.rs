@@ -65,7 +65,8 @@ fn point_fitness(point: &[SpawnBound], state: &RandomState, ctx: &mut SamplerCon
 }
 
 fn distance(parameter: &SpawnBound, value: i64) -> i64 {
-    let above = value - parameter.max;
+    // 26.4 Climate.Parameter.distance: the max is exclusive.
+    let above = value - parameter.max + 1;
     let below = parameter.min - value;
     if above > 0 { above } else { below.max(0) }
 }

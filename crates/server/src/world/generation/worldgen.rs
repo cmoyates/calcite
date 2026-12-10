@@ -309,14 +309,14 @@ impl Worldgen {
         BiomeRegion::of(self.seed, chunks)
     }
 
-    pub fn build_terrain(&self, level: usize, region: &BiomeRegion, (beardifier, blender): (&Beardifier, Option<&Blender>), chunk: &mut ProtoChunk) {
+    pub fn build_terrain(&self, level: usize, (beardifier, blender): (&Beardifier, Option<&Blender>), chunk: &mut ProtoChunk) {
         let Some(noise) = self.noise_terrain() else {
             return;
         };
         let source = source_of(&noise.biomes);
         self.with_caches(level, |last, carvers| {
             let hooks = (Some(beardifier as &dyn ContextSampler), blender);
-            noise.generator.build_blended_terrain(&noise.state, (region, &source), (last, carvers), hooks, chunk);
+            noise.generator.build_blended_terrain(&noise.state, &source, (last, carvers), hooks, chunk);
         });
     }
 

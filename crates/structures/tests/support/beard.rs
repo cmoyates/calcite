@@ -4,7 +4,7 @@ use calcite_structures::beardifier::kernel;
 use calcite_structures::definition::{structures, TerrainAdjustment};
 use calcite_structures::references::summaries;
 use calcite_structures::{Beardifier, Dimension, Generator, StructureStart, create_references};
-use calcite_worldgen::{ContextSampler, HeightmapKind, ProtoChunk};
+use calcite_worldgen::{ContextSampler, NoiseColumn, ProtoChunk};
 
 const STARTS_PER_FAMILY: usize = 2;
 const FNV_OFFSET: u64 = 0xcbf2_9ce4_8422_2325;
@@ -84,32 +84,25 @@ pub fn run(
             }
         }
         out.push(format!("{line} density={}", hash as i64));
-        let mut chunk = ProtoChunk::new(target[0], target[1], dimension.min_y, dimension.height);
+        let chunk = ProtoChunk::new(target[0], target[1], dimension.min_y, dimension.height);
         if let Some(mut noise) = generator.noise_chunk_near_structures(state, &chunk, Some(&beardifier)) {
-            generator.fill_from_noise(state, &mut noise, &mut chunk);
-        }
-        print(out, &line, &chunk);
-    }
-}
-
-fn print(out: &mut Vec<String>, prefix: &str, chunk: &ProtoChunk) {
-    for index in 0..chunk.section_count() {
-        let section = chunk.section(index);
-        let mut hash = FNV_OFFSET;
-        for y in 0..16 {
-            for z in 0..16 {
-                for x in 0..16 {
-                    hash = fnv(hash, i64::from(section.block_state(x, y, z).id()));
+            let volume = noise.volume();
+            let mut column = NoiseColumn::new(volume.min_y, volume.size_y);
+            let mut columns = FNV_OFFSET;
+            for x in 0..16 {
+                for z in 0..16 {
+                    noise.prepare_column(x, z, &mut column);
+                    columns = fnv(columns, i64::from(column.top_index()));
+                    let [gradient_x, gradient_z] = column.gradient();
+                    columns = fnv(columns, i64::from(gradient_x));
+                    columns = fnv(columns, i64::from(gradient_z));
+                    for y in 0..=column.top_index() {
+                        columns = fnv(columns, column.block_for_index(y).map_or(-1, |block| i64::from(block.id())));
+                        columns = fnv(columns, i64::from(column.schedule_fluid_update_for_index(y)));
+                    }
                 }
             }
+            out.push(format!("{line} columns={}", columns as i64));
         }
-        out.push(format!("{prefix} section {} blocks={}", chunk.section_y(index), hash as i64));
-    }
-    for (kind, key) in HeightmapKind::WORLDGEN.into_iter().zip(["WORLD_SURFACE_WG", "OCEAN_FLOOR_WG"]) {
-        let heights: Vec<String> = (0..16)
-            .flat_map(|z| (0..16).map(move |x| [x, z]))
-            .map(|[x, z]| chunk.first_available(kind, x, z).to_string())
-            .collect();
-        out.push(format!("{prefix} heightmap {key}={}", heights.join(",")));
     }
 }

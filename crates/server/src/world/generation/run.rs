@@ -181,13 +181,12 @@ impl Level {
             }
             ChunkStatus::Terrain => {
                 let blender = self.blender(pos);
-                let region = self.biome_region(&noise, pos);
                 let mut draft = self.take_draft(pos)?;
                 let starts = self.structures.referenced(pos);
                 let references = self.structures.references(pos).cloned().unwrap_or_default();
                 Some(Box::new(move || {
                     let beardifier = starts.beardifier(pos, &references);
-                    noise.build_terrain(level, &region, (&beardifier, blender.as_deref()), &mut draft.raw);
+                    noise.build_terrain(level, (&beardifier, blender.as_deref()), &mut draft.raw);
                     Generated { level, step, output: Output::Chunks(vec![(pos, Returned::Draft(Box::new(draft)))]) }
                 }))
             }
