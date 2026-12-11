@@ -8,6 +8,7 @@ build = "build/main.rs"
 
 [dependencies]
 calcite-codec.workspace = true
+calcite-math.workspace = true
 calcite-nbt.workspace = true
 calcite-snbt.workspace = true
 calcite-brigadier.workspace = true
