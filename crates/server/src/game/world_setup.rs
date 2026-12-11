@@ -1,4 +1,4 @@
-use calcite_data::game_rule_ids::ADVANCE_WEATHER;
+use calcite_data::game_rule_ids::{ADVANCE_TIME, ADVANCE_WEATHER, SPAWN_WANDERING_TRADERS, TNT_EXPLODES};
 use calcite_world::RuleValue;
 
 use super::Game;
@@ -20,15 +20,22 @@ impl Game {
         }
         let world = &mut self.shared.world;
         world.finish_preparing(preparing);
-        if creating && world.is_debug {
+        let debug = world.is_debug;
+        if creating && debug {
             self.setup_debug_level();
+        }
+        // MinecraftServer.loadLevel (26.4): a debug world always starts frozen.
+        if debug {
+            self.set_frozen(true);
         }
     }
 
     fn setup_debug_level(&mut self) {
         let world = &mut self.shared.world;
         world.data.difficulty_locked = true;
-        world.rules.set(ADVANCE_WEATHER, RuleValue::Bool(false));
+        for rule in [ADVANCE_WEATHER, ADVANCE_TIME, SPAWN_WANDERING_TRADERS, TNT_EXPLODES] {
+            world.rules.set(rule, RuleValue::Bool(false));
+        }
         if let Some(clock) = world.clocks.id_of(OVERWORLD_CLOCK) {
             self.move_to_time_marker(clock, NOON);
         }
