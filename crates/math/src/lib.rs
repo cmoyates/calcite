@@ -1,11 +1,12 @@
 //! java.lang.Math with the results vanilla gets on the JDK the parity tests pin (vanilla.toml jdk_release, HotSpot on
-//! aarch64): sin and cos are HotSpot's aarch64 stubs, every other function is fdlibm, which is what StrictMath and
-//! HotSpot's aarch64 Math compute.
+//! aarch64): sin and cos are fdlibm-derived with the JVM's measured aarch64 evaluation (jvm_aarch64_trig), atan, exp,
+//! log, pow, etc. are ports of fdlibm 5.3 (fdlibm), whose results StrictMath is specified to return and which the
+//! JVM's aarch64 Math matches.
 
-mod aarch64_trig;
+mod jvm_aarch64_trig;
 mod fdlibm;
 
-pub use aarch64_trig::{cos, sin};
+pub use jvm_aarch64_trig::{cos, sin};
 
 pub fn tan(x: f64) -> f64 {
     libm::tan(x)
@@ -75,7 +76,7 @@ pub fn hypot(x: f64, y: f64) -> f64 {
     fdlibm::hypot(x, y)
 }
 
-/// Java's double `%`: the exact remainder, as Rust's `%` computes it, except that x86_64 HotSpot (its fmod stub, in every
+/// Java's double `%`: the exact remainder, as Rust's `%` computes it, except that x86_64 HotSpot (measured, in every
 /// execution mode) answers an invalid remainder (`x % 0`, `inf % y`) with the x86 default NaN, sign bit set, where
 /// Rust's fmod gives a positive NaN.
 pub fn remainder(dividend: f64, divisor: f64) -> f64 {
