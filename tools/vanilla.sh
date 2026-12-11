@@ -73,10 +73,25 @@ fi
 download "$server_url" "$out/server.jar" sha1 "$server_sha1"
 
 jdk="$cache/jdk-$java_major"
+jdk_release=$(config_value jdk_release)
+if [[ "$jdk_release" != "jdk-$java_major."* && "$jdk_release" != "jdk-$java_major+"* ]]; then
+  echo "vanilla.toml: jdk_release $jdk_release is not Java $java_major, which $version needs" >&2
+  exit 1
+fi
+jdk_runtime_version() {
+  sed -n 's/^JAVA_RUNTIME_VERSION="\(.*\)"$/\1/p' "$jdk/release" 2>/dev/null
+}
+# A JDK cached from another build (an older unpinned download) is set aside, since math intrinsics differ between builds.
+jdk_cached="jdk-$(jdk_runtime_version)"
+if [[ -x "$jdk/bin/java$exe" && "$jdk_cached" != "$jdk_release" && "$jdk_cached" != "$jdk_release-"* ]]; then
+  echo "setting aside cached JDK $(jdk_runtime_version) for $jdk_release" >&2
+  mv "$jdk" "$jdk.replaced-$(date +%Y%m%d%H%M%S)"
+fi
 if [[ ! -x "$jdk/bin/java$exe" ]]; then
-  jdk_assets=$(curl -fsSL "https://api.adoptium.net/v3/assets/latest/$java_major/hotspot?architecture=$jdk_arch&image_type=jdk&os=$jdk_os&vendor=eclipse")
-  jdk_url=$(jq -er '.[0].binary.package.link' <<<"$jdk_assets")
-  jdk_sha256=$(jq -er '.[0].binary.package.checksum' <<<"$jdk_assets")
+  jdk_release_path=$(jq -rn --arg release "$jdk_release" '$release | @uri')
+  jdk_assets=$(curl -fsSL "https://api.adoptium.net/v3/assets/release_name/eclipse/$jdk_release_path?architecture=$jdk_arch&image_type=jdk&os=$jdk_os&heap_size=normal&project=jdk")
+  jdk_url=$(jq -er '.binaries[0].package.link' <<<"$jdk_assets")
+  jdk_sha256=$(jq -er '.binaries[0].package.checksum' <<<"$jdk_assets")
   download "$jdk_url" "$jdk.$jdk_archive" sha256 "$jdk_sha256"
   rm -rf "$jdk.part"
   mkdir -p "$jdk.part"

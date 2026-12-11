@@ -8,6 +8,10 @@ server_url = "https://piston-data.mojang.com/v1/objects/61082a6d523bb729ae1e775a
 server_sha1 = "61082a6d523bb729ae1e775a0c3c74bdee576c27"
 game_sha256 = "1f599a361965ad5026d7398d4109713217d0507e1b7b13acb8192a0a860279c7"
 
+# Temurin build the vanilla server runs on in parity tests. HotSpot's Math.sin/cos/pow/log intrinsics differ between
+# builds and CPU architectures, and Calcite reproduces this build's results bit for bit (aarch64 first).
+jdk_release = "jdk-25.0.5.1+2"
+
 # Vineflower decompiler, pinned so the decompiled source is the same on every run.
 # The hash is published at https://repo1.maven.org/maven2/org/vineflower/vineflower/<version>/vineflower-<version>.jar.sha256
 vineflower_version = "1.12.0"
