@@ -77,7 +77,7 @@ fn is_current(cache: &Path, key_path: &Path, key: &str) -> bool {
 
 fn key(vanilla: &Vanilla) -> String {
     let mut key = String::from(TRAINING_PROPERTIES);
-    let mut files = vec![vanilla.java()];
+    let mut files = vec![crate::shelf::java(vanilla)];
     files.extend(vanilla.classpath());
     for file in files {
         let metadata = fs::metadata(&file).unwrap_or_else(|error| panic!("cannot read {}: {error}", file.display()));
@@ -102,7 +102,7 @@ fn train(vanilla: &Vanilla, launch: Launch, dir: &Path, cache: &Path) {
     fs::write(folder.join("eula.txt"), TRAINING_EULA).expect("the training folder is writable");
     fs::write(folder.join("server.properties"), TRAINING_PROPERTIES).expect("the training folder is writable");
     let classpath = std::env::join_paths(vanilla.classpath()).expect("classpath entries contain a separator");
-    let mut command = Command::new(vanilla.java());
+    let mut command = Command::new(crate::shelf::java(vanilla));
     command.arg(cache_flag("-XX:AOTCacheOutput=", &fresh));
     if matches!(launch, Launch::Agent) {
         command.args(AGENT_MODULES);

@@ -26,7 +26,7 @@ pub fn seeded_entities_agent(manifest_dir: &str) -> PathBuf {
 
 fn build_seeded_entities_agent(manifest_dir: &str) -> PathBuf {
     let vanilla = Vanilla::locate(Path::new(manifest_dir));
-    let bin = vanilla.java().parent().expect("java sits in a bin folder").to_path_buf();
+    let bin = shelf::java(&vanilla).parent().expect("java sits in a bin folder").to_path_buf();
     let dir = scratch_dir("seeded-entities");
     let classes = dir.join("classes");
     let manifest = dir.join("manifest.txt");
@@ -78,7 +78,7 @@ pub fn vanilla_main(
     let vanilla = Vanilla::locate(Path::new(manifest_dir));
     let classpath =
         env::join_paths(vanilla.classpath()).expect("classpath entries contain a separator");
-    let mut command = Command::new(vanilla.java());
+    let mut command = Command::new(shelf::java(&vanilla));
     command
         .arg(quick_start::flag(&vanilla, Launch::of(jvm_args)))
         .args(jvm_args)

@@ -13,6 +13,7 @@ pub const FILES: &str = "files";
 const TAPES: &str = "calcite-tapes";
 const HOME: &str = "HOME";
 const MODE_VARIABLE: &str = "PARITY_JAVA";
+const JDK_VARIABLE: &str = "PARITY_JDK";
 const LIVE: &str = "live";
 const RECORD: &str = "record";
 const FNV_OFFSET: u64 = 0xcbf2_9ce4_8422_2325;
@@ -38,9 +39,20 @@ pub fn shelf(vanilla: &Vanilla, name: &str) -> PathBuf {
     Path::new(&home).join(TAPES).join(&vanilla.version).join(name)
 }
 
+/// The java helpers run on: the newest cached JDK, or the JDK home named by PARITY_JDK (e.g. an x86_64 build under
+/// Rosetta, to compare with the java.lang.Math another architecture's HotSpot computes).
+pub fn java(vanilla: &Vanilla) -> PathBuf {
+    match env::var_os(JDK_VARIABLE) {
+        Some(home) => Path::new(&home).join("bin").join(format!("java{}", env::consts::EXE_SUFFIX)),
+        None => vanilla.java(),
+    }
+}
+
 pub fn toolchain(vanilla: &Vanilla) -> u64 {
-    let java = vanilla.java();
-    let jdk = java.parent().and_then(Path::parent).map(file_name).unwrap_or_default();
+    let jdk = match env::var(JDK_VARIABLE) {
+        Ok(home) => home,
+        Err(_) => vanilla.java().parent().and_then(Path::parent).map(file_name).unwrap_or_default(),
+    };
     [vanilla.version.as_str(), vanilla.game_sha256.as_str(), jdk.as_str()].into_iter().fold(FNV_OFFSET, |hash, part| part_hash(hash, part.as_bytes()))
 }
 

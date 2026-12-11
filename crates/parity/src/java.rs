@@ -162,7 +162,7 @@ impl Helper<'_> {
         let source = self.source;
         let classes = classes(vanilla, &self.folder(), &self.package(), &stem(Path::new(source)));
         let classpath = env::join_paths([classes].into_iter().chain(vanilla.classpath())).expect("classpath entries contain a separator");
-        let mut child = Command::new(vanilla.java())
+        let mut child = Command::new(shelf::java(vanilla))
             .arg("-cp")
             .arg(classpath)
             .arg(self.class_name())
@@ -207,7 +207,7 @@ fn classes(vanilla: &Vanilla, folder: &Path, package: &str, main: &str) -> PathB
         remove(&building);
     }
     fs::create_dir_all(&building).unwrap_or_else(|error| panic!("the class folder {} can't be created: {error}", building.display()));
-    let javac = vanilla.java().with_file_name("javac");
+    let javac = shelf::java(vanilla).with_file_name("javac");
     let classpath = env::join_paths(vanilla.classpath()).expect("classpath entries contain a separator");
     let compiled = Command::new(&javac)
         .args(["-proc:none", "-nowarn", "-d"])
