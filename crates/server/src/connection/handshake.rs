@@ -37,6 +37,11 @@ impl Connection<'_> {
     }
 
     fn begin(&mut self, intention: &Intention) -> Flow {
+        // ServerHandshakePacketListenerImpl.handleIntention (26.4): acceptsConnection first. A refusal (or the
+        // exception a malformed query escape throws) closes the connection without a packet.
+        if !self.state.live.accepts_connection(Some(&intention.host)).unwrap_or(false) {
+            return Flow::Close;
+        }
         match intention.intent {
             Intent::Status if self.state.live.replies_to_status() => {
                 self.phase = Phase::Status { requested: false };

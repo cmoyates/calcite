@@ -90,7 +90,7 @@ impl Connection<'_> {
                 salt: i64::from_be_bytes(salt),
                 authentication_requested: true,
             };
-            let exchange = Exchange::new(common, Side::A, SERVER_NAME);
+            let exchange = Exchange::with_key(common, Side::A, SERVER_NAME, &self.state.session_keys.key_pair());
             let request = login::key_request(common.salt, SERVER_NAME, exchange.encoded_public_key(), true)
                 .expect("the server id is short");
             self.exchange = Some(exchange);

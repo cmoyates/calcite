@@ -26,31 +26,38 @@ pub fn detect(first_read: &[u8]) -> Option<LegacyPing> {
     if version != GET_INFO_VERSION_1 {
         return None;
     }
-    if payload.is_empty() || is_ping_host(payload).unwrap_or(false) {
+    if payload.is_empty() || ping_host_of(payload).ok().flatten().is_some() {
         Some(LegacyPing::Since1_4)
     } else {
         None
     }
 }
 
-fn is_ping_host(payload: &[u8]) -> Result<bool, DecodeError> {
+/// LegacyQueryHandler.readCustomPayloadPacket (26.4): the host a 1.6 ping names, which carries the connection details;
+/// None for older pings (UNKNOWN_SERVER_DETAILS) or when the read is not a legacy ping.
+pub fn ping_host(first_read: &[u8]) -> Option<String> {
+    let payload = first_read.get(2..).filter(|payload| !payload.is_empty())?;
+    ping_host_of(payload).ok().flatten()
+}
+
+fn ping_host_of(payload: &[u8]) -> Result<Option<String>, DecodeError> {
     let mut reader = Reader::new(payload);
     if reader.u8()? != CUSTOM_PAYLOAD {
-        return Ok(false);
+        return Ok(None);
     }
     if read_string(&mut reader)? != PING_CHANNEL {
-        return Ok(false);
+        return Ok(None);
     }
     let size = reader.u16()?;
     if reader.remaining() != usize::from(size) {
-        return Ok(false);
+        return Ok(None);
     }
     if reader.u8()? < MIN_PING_PROTOCOL {
-        return Ok(false);
+        return Ok(None);
     }
-    read_string(&mut reader)?;
+    let host = read_string(&mut reader)?;
     let port = i32::from_be_bytes([reader.u8()?, reader.u8()?, reader.u8()?, reader.u8()?]);
-    Ok(port <= 65535)
+    Ok((port <= 65535).then_some(host))
 }
 
 fn read_string(reader: &mut Reader) -> Result<String, DecodeError> {

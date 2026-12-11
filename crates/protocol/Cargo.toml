@@ -18,6 +18,8 @@ hmac.workspace = true
 hkdf.workspace = true
 sha2.workspace = true
 ring.workspace = true
+x25519-dalek.workspace = true
+getrandom.workspace = true
 rsa.workspace = true
 
 [lints]

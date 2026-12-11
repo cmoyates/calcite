@@ -144,7 +144,9 @@ impl Connection<'_> {
                     if first_read {
                         first_read = false;
                         if let Some(reply) = self.legacy_reply(&buffer) {
-                            let _ = stream.write_all(&reply).await;
+                            if let Some(reply) = reply {
+                                let _ = stream.write_all(&reply).await;
+                            }
                             return closed_by_client();
                         }
                     }
@@ -181,15 +183,27 @@ impl Connection<'_> {
         }
     }
 
-    fn legacy_reply(&self, buffer: &[u8]) -> Option<Vec<u8>> {
-        if !self.state.live.replies_to_status() {
+    /// LegacyQueryHandler (26.4): installed only when status replies and enable-legacy-status are on. Some(None) closes
+    /// the connection unanswered (acceptsConnection refused it); None hands the bytes on to the normal pipeline, as
+    /// the handler's RuntimeException catch does for a malformed connection id.
+    fn legacy_reply(&self, buffer: &[u8]) -> Option<Option<Vec<u8>>> {
+        let live = &self.state.live;
+        if !live.replies_to_status() || !live.legacy_status {
             return None;
         }
+        let ping = legacy::detect(buffer)?;
+        let host = match ping {
+            LegacyPing::Before1_3 => None,
+            LegacyPing::Since1_4 => legacy::ping_host(buffer),
+        };
+        if !live.accepts_connection(host.as_deref()).ok()? {
+            return Some(None);
+        }
         let replies = self.state.replies.current();
-        Some(match legacy::detect(buffer)? {
+        Some(Some(match ping {
             LegacyPing::Before1_3 => replies.legacy_before_1_3.clone(),
             LegacyPing::Since1_4 => replies.legacy_since_1_4.clone(),
-        })
+        }))
     }
 
     fn receive_frames(&mut self, buffer: &mut Vec<u8>) -> Flow {

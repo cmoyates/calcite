@@ -1,7 +1,7 @@
 use std::path::Path;
 use std::process::ExitCode;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicUsize};
+use std::sync::atomic::AtomicUsize;
 use std::sync::mpsc;
 
 use crate::config::Config;
@@ -143,7 +143,7 @@ pub fn run(config: &Config, universe: &Path, session: SessionLock, test_run: Hea
         services,
         events,
         notifier: Notifier::default(),
-        live: Arc::new(LiveFlags { replies_to_status: AtomicBool::new(false), accepts_transfers: AtomicBool::new(false) }),
+        live: Arc::new(LiveFlags::new(false, false)),
         text_filter: None,
         gui: None,
     };

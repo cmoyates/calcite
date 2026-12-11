@@ -2,7 +2,7 @@ use std::io::{self, BufRead};
 use std::path::Path;
 use std::process::ExitCode;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
@@ -256,10 +256,7 @@ java.lang.IllegalArgumentException: {error}"));
         Err(error) => return crashed(config, &error, unstarted(&mut world)),
     };
     players.set_notifier(notifier.clone());
-    let live = Arc::new(LiveFlags {
-        replies_to_status: AtomicBool::new(properties.enable_status),
-        accepts_transfers: AtomicBool::new(properties.accepts_transfers),
-    });
+    let live = Arc::new(LiveFlags::from_properties(&properties));
     let console = events.clone();
     if let Err(error) = thread::Builder::new()
         .name("Server console handler".to_owned())
@@ -318,6 +315,7 @@ java.lang.IllegalArgumentException: {error}"));
         Err(_) => return ExitCode::FAILURE,
     }
     let state = Arc::new(NetworkState {
+        session_keys: crate::network::SessionKeyFactory::new(properties.key_rotation_period_seconds),
         replies: Arc::clone(&status),
         live,
         online_mode: properties.online_mode,

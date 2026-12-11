@@ -3,9 +3,8 @@
 
 use hkdf::Hkdf;
 use hmac::{Hmac, KeyInit, Mac};
-use ring::agreement::{self, EphemeralPrivateKey, UnparsedPublicKey, X25519};
-use ring::rand::SystemRandom;
 use sha2::Sha256;
+use x25519_dalek::{PublicKey, StaticSecret};
 
 use crate::crypto::Cipher;
 
@@ -82,21 +81,41 @@ pub fn decode_public_key(encoded: &[u8]) -> Option<&[u8]> {
     (raw.len() == RAW_KEY_BYTES).then_some(raw)
 }
 
-/// One side's ephemeral key pair, consumed by the agreement.
+/// SessionKeyExchange.createKeyPair: an X25519 key pair. The server reuses one across connections until
+/// ServerSideFactory rekeys it (key-rotation-period-seconds).
+#[derive(Clone)]
+pub struct KeyPair {
+    secret: StaticSecret,
+    encoded_public: Vec<u8>,
+}
+
+impl KeyPair {
+    pub fn generate() -> KeyPair {
+        let mut bytes = [0u8; RAW_KEY_BYTES];
+        getrandom::fill(&mut bytes).expect("the system random source works");
+        let secret = StaticSecret::from(bytes);
+        let encoded_public = encode_public_key(PublicKey::from(&secret).as_bytes());
+        KeyPair { secret, encoded_public }
+    }
+}
+
+/// SessionKeyExchange: one side of one connection's agreement.
 pub struct Exchange {
     common: CommonInfo,
     side: Side,
     own: PeerInfo,
-    private_key: EphemeralPrivateKey,
+    secret: StaticSecret,
 }
 
 impl Exchange {
+    /// A fresh key pair for this exchange alone (the client side, or a server that rekeys every connection).
     pub fn new(common: CommonInfo, side: Side, own_name: &str) -> Exchange {
-        let random = SystemRandom::new();
-        let private_key = EphemeralPrivateKey::generate(&X25519, &random).expect("the system random source works");
-        let public_key = private_key.compute_public_key().expect("an X25519 key has a public key");
-        let own = PeerInfo { name: own_name.to_owned(), encoded_key: encode_public_key(public_key.as_ref()) };
-        Exchange { common, side, own, private_key }
+        Exchange::with_key(common, side, own_name, &KeyPair::generate())
+    }
+
+    pub fn with_key(common: CommonInfo, side: Side, own_name: &str, key: &KeyPair) -> Exchange {
+        let own = PeerInfo { name: own_name.to_owned(), encoded_key: key.encoded_public.clone() };
+        Exchange { common, side, own, secret: key.secret.clone() }
     }
 
     pub fn common(&self) -> CommonInfo {
@@ -110,14 +129,19 @@ impl Exchange {
 
     /// SessionKeyExchange.createSessionKeys; None for a key that is not X25519 or agrees to nothing.
     pub fn session_keys(self, peer: PeerInfo) -> Option<SessionKeys> {
-        let raw_peer_key = decode_public_key(&peer.encoded_key)?.to_vec();
+        let raw_peer_key: [u8; RAW_KEY_BYTES] = decode_public_key(&peer.encoded_key)?.try_into().ok()?;
         let (peer_a, peer_b) = match self.side {
             Side::A => (self.own, peer),
             Side::B => (peer, self.own),
         };
         let connection_params = format!("a={};b={};protocol={}", peer_a.name, peer_b.name, self.common.protocol_version);
         let auth_params = format!("a={};b={}", peer_a.name, peer_b.name);
-        let shared_secret = agreement::agree_ephemeral(self.private_key, &UnparsedPublicKey::new(&X25519, raw_peer_key), |secret| secret.to_vec()).ok()?;
+        // XDH KeyAgreement.generateSecret rejects an all-zero result (a low-order peer key).
+        let shared = self.secret.diffie_hellman(&PublicKey::from(raw_peer_key));
+        if !shared.was_contributory() {
+            return None;
+        }
+        let shared_secret = shared.as_bytes().to_vec();
         let mut salt = self.common.salt.to_be_bytes().to_vec();
         for part in HKDF_SALT {
             salt.extend_from_slice(&part.to_be_bytes());
