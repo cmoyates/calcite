@@ -93,13 +93,27 @@ impl RegionFile {
         path: &Path,
         compression: Compression,
     ) -> io::Result<(RegionFile, Vec<HeaderProblem>)> {
+        RegionFile::open_synced(path, compression, false)
+    }
+
+    /// RegionFile(…, sync): with sync-chunk-writes the channel opens with StandardOpenOption.DSYNC, so every write
+    /// reaches the device before it returns (O_DSYNC on Unix; elsewhere the caller syncs after each chunk).
+    pub fn open_synced(
+        path: &Path,
+        compression: Compression,
+        sync: bool,
+    ) -> io::Result<(RegionFile, Vec<HeaderProblem>)> {
         let external_dir = path.parent().unwrap_or(Path::new(".")).to_path_buf();
-        let mut file = OpenOptions::new()
-            .read(true)
-            .write(true)
-            .create(true)
-            .truncate(false)
-            .open(path)?;
+        let mut options = OpenOptions::new();
+        options.read(true).write(true).create(true).truncate(false);
+        #[cfg(unix)]
+        if sync {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.custom_flags(rustix::fs::OFlags::DSYNC.bits() as i32);
+        }
+        #[cfg(not(unix))]
+        let _ = sync;
+        let mut file = options.open(path)?;
         let size = file.metadata()?.len();
         let mut header = vec![0; HEADER_BYTES];
         let read = read_up_to(&mut file, &mut header)?;

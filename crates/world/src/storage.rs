@@ -140,7 +140,7 @@ impl ChunkStorage {
                 self.open.clear();
             }
             fs::create_dir_all(&self.dir).map_err(|error| format!("{}: {error}", self.dir.display()))?;
-            let (region, problems) = RegionFile::open(&path, selected_compression())
+            let (region, problems) = RegionFile::open_synced(&path, selected_compression(), SYNC_WRITES.load(Ordering::Relaxed))
                 .map_err(|error| format!("{}: {error}", path.display()))?;
             self.note_problems(&path, problems);
             self.open.insert(key, region);
@@ -155,8 +155,9 @@ impl ChunkStorage {
     }
 }
 
+/// On Unix a synced region file was opened O_DSYNC (vanilla's DSYNC channel): its writes are already durable.
 fn synced(region: &RegionFile) -> Result<(), String> {
-    if SYNC_WRITES.load(Ordering::Relaxed) {
+    if cfg!(not(unix)) && SYNC_WRITES.load(Ordering::Relaxed) {
         region.sync_data().map_err(|error| error.to_string())?;
     }
     Ok(())
