@@ -70,7 +70,15 @@ final class MobShell {
 
     static <T> T allocate(Class<T> type) {
         try {
-            return type.cast(UNSAFE.allocateInstance(type));
+            T made = type.cast(UNSAFE.allocateInstance(type));
+            // Unsafe skips field initializers that 26.4 reads: fluid contact and the level's sound seeds.
+            if (made instanceof net.minecraft.world.entity.Entity) {
+                set(made, net.minecraft.world.entity.Entity.class, "fluidInteraction", new net.minecraft.world.entity.EntityFluidInteraction());
+            }
+            if (made instanceof net.minecraft.world.level.Level) {
+                set(made, net.minecraft.world.level.Level.class, "soundSeedGenerator", net.minecraft.util.RandomSource.create(0L));
+            }
+            return made;
         } catch (InstantiationException error) {
             throw new IllegalStateException(error);
         }
@@ -218,7 +226,7 @@ final class MobShell {
         net.minecraft.world.level.border.WorldBorder border;
 
         Shell() {
-            super(null, null, null, null, null, null, false, 0L, null, false);
+            super(null, null, null, null, null, null, null, false);
         }
 
         @Override
@@ -383,6 +391,16 @@ final class MobShell {
         @Override
         public void playSound(Entity except, double x, double y, double z, SoundEvent sound, SoundSource source, float volume, float pitch) {
             this.record("sound " + Integer.toString(Float.floatToRawIntBits(pitch)));
+        }
+
+        @Override
+        public void playSound(Entity except, double x, double y, double z, net.minecraft.core.Holder<SoundEvent> sound, SoundSource source, float volume, float pitch) {
+            this.playSound(except, x, y, z, sound.value(), source, volume, pitch);
+        }
+
+        @Override
+        public void playSound(Entity except, Entity source, net.minecraft.core.Holder<SoundEvent> sound, SoundSource category, float volume, float pitch) {
+            this.playSound(except, source, sound.value(), category, volume, pitch);
         }
 
         @Override

@@ -260,4 +260,14 @@ final class HarnessDolphin extends Dolphin implements MobShell.Recorded {
     public PathNavigation getNavigation() {
         return this.navigation;
     }
+
+    @Override
+    public boolean isSilent() {
+        return false;
+    }
+
+    @Override
+    public boolean isInLiquid() {
+        return this.isInWater() || this.isInLava();
+    }
 }

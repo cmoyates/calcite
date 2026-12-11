@@ -65,6 +65,7 @@ pub fn register_zombie_goals(mob: &mut MobState) {
     goals.add_goal(8, Box::new(RandomLookAroundGoal::default()));
     match &mob.kind {
         MobKind::Zombie(zombie) if zombie.drowned() => super::drowned::add_behaviour_goals(mob),
+        MobKind::Zombie(zombie) if zombie.frostbite() => super::frostbite::add_behaviour_goals(mob),
         MobKind::Zombie(zombie) if zombie.piglin.is_some() => add_piglin_behaviour_goals(mob),
         _ => add_behaviour_goals(mob),
     }
@@ -179,6 +180,9 @@ impl BlockRemoverView for MobCtx<'_> {
     }
 
     fn progress_sound(&mut self, [x, y, z]: [i32; 3]) {
+        if self.data.boolean(crate::game::entities::data::SILENT) {
+            return;
+        }
         let pitch = DESTROY_EGG_PITCH + self.random.next_float() * DESTROY_EGG_SPREAD;
         let position = [f64::from(x) + 0.5, f64::from(y) + 0.5, f64::from(z) + 0.5];
         let sound = Footstep { sound: sound_id(DESTROY_EGG_SOUND), volume: DESTROY_EGG_VOLUME, pitch, position };
@@ -186,6 +190,7 @@ impl BlockRemoverView for MobCtx<'_> {
     }
 
     fn remove_block(&mut self, block: [i32; 3], poofs: Vec<[f64; 3]>) {
-        self.strike(Effect::RemoveBlock(block, poofs));
+        let silent = self.data.boolean(crate::game::entities::data::SILENT);
+        self.strike(Effect::RemoveBlock(block, poofs, silent));
     }
 }

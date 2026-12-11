@@ -115,6 +115,8 @@ pub struct Controls {
     pub move_paused: bool,
     pub look_paused: bool,
     pub frozen: bool,
+    /// Mob.overrideLookControl (26.4): set by /rotate and facing teleports, cleared at the end of the mob's tick.
+    pub look_overridden: bool,
 }
 
 impl Controls {
@@ -124,12 +126,13 @@ impl Controls {
             return;
         }
         if !self.held {
+            self.movement.keeps_facing = self.look_overridden;
             match self.movement.style {
                 _ if self.move_paused => {}
                 MoveStyle::Guardian { phase } => self.moving = self.movement.tick_guardian(mob, &mut self.look, (phase, navigating)),
                 _ => self.movement.tick(mob, &mut self.jump, navigating),
             }
-            if !self.look_paused {
+            if !self.look_paused && !self.look_overridden {
                 self.look.tick(mob, navigating);
             }
         }

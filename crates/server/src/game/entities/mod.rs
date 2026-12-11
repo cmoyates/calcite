@@ -30,7 +30,7 @@ mod effect_hooks;
 mod loaded_anger;
 mod departed;
 mod deflecting;
-pub use data::{SILENT, default_stack};
+pub use data::{SILENT, default_stack, destroy_block_event};
 mod dismount;
 mod drop;
 mod entity;

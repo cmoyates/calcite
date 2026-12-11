@@ -174,7 +174,17 @@ pub(super) fn look_at(game: &mut Game, target: Target, from_eyes: bool, look: &L
                 player.look_at(shared, &peer.commands, from_eyes, point, entity);
             }
         }
-        Target::Entity(level, id) => game.entity_look_at(level, id, from_eyes, point),
+        Target::Entity(level, id) => {
+            game.entity_look_at(level, id, from_eyes, point);
+            override_look_control(game, level, id);
+        }
+    }
+}
+
+/// Mob.disableLookControlThisTick (26.4): a mob faced by a command keeps that facing for its next tick.
+pub(super) fn override_look_control(game: &mut Game, level: usize, id: i32) {
+    if let Some(crate::game::entities::Behavior::Mob(mob)) = game.entities[level].get_mut(id).map(|entity| &mut entity.behavior) {
+        mob.controls.look_overridden = true;
     }
 }
 

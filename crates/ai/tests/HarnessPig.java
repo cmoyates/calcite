@@ -12,6 +12,7 @@ import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.control.JumpControl;
 import net.minecraft.world.entity.ai.control.LookControl;
+import net.minecraft.world.entity.ai.control.StandardLookControl;
 import net.minecraft.world.entity.ai.control.MoveControl;
 import net.minecraft.world.entity.ai.goal.GoalSelector;
 import net.minecraft.world.entity.ai.navigation.PathNavigation;
@@ -55,7 +56,7 @@ final class HarnessPig extends Pig implements MobShell.Recorded {
     }
 
     void install() {
-        this.lookControl = new LookControl(this);
+        this.lookControl = new StandardLookControl(this);
         this.moveControl = new MoveControl<>(this);
         this.jumpControl = new JumpControl(this);
         MobShell.set(this, net.minecraft.world.entity.Mob.class, "navigation", this.navigation);
@@ -233,7 +234,7 @@ final class HarnessPig extends Pig implements MobShell.Recorded {
     }
 
     @Override
-    public boolean isInFluidDeeperThan(double depth, TagKey<Fluid> fluid) {
+    public boolean isFluidDeepEnoughToSwim(TagKey<Fluid> fluid) {
         return this.floating;
     }
 
@@ -313,5 +314,10 @@ final class HarnessPig extends Pig implements MobShell.Recorded {
     @Override
     public PathNavigation getNavigation() {
         return this.navigation;
+    }
+
+    @Override
+    public boolean isSilent() {
+        return this.entityData != null && super.isSilent();
     }
 }

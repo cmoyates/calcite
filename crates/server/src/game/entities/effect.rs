@@ -94,7 +94,8 @@ pub enum Effect {
     LevelEvent(i32, [i32; 3], i32),
     Attack(Box<mob::MobAttack>),
     Alert(Box<mob::Alert>),
-    RemoveBlock([i32; 3], Vec<[f64; 3]>),
+    /// A zombie tramples a turtle egg: the block, its poof spreads, whether the zombie is silent.
+    RemoveBlock([i32; 3], Vec<[f64; 3]>, bool),
     WakeInfested([i32; 3], bool),
     Infested([f64; 3], [f64; 3]),
     Shoot(Box<mob::Shot>),

@@ -40,7 +40,6 @@ const SAND: &str = "minecraft:sand";
 const BLOCK_REGISTRY: &str = "minecraft:block";
 const START_POS: u8 = 8;
 const CENTER: f64 = 0.5;
-const DESTROY_EVENT: i32 = 2001;
 const BLOCK_DESTROY: &str = "minecraft:block_destroy";
 const WATERLOGGED: &str = "waterlogged";
 const ANVIL_LANDS: i32 = 1031;
@@ -284,7 +283,7 @@ fn broken_after_fall(entity: &mut Entity, block: Block, pos: [i32; 3]) -> Vec<Ef
     let center = [0, 1, 2].map(|axis| (area.min[axis] + area.max[axis]) * CENTER);
     let context = Context::of(Some(vibration_source(entity)), None);
     vec![
-        Effect::LevelEvent(DESTROY_EVENT, center.map(|axis| axis.floor() as i32), i32::from(falling.id())),
+        Effect::LevelEvent(super::destroy_block_event(entity.data.boolean(super::SILENT)), center.map(|axis| axis.floor() as i32), i32::from(falling.id())),
         Effect::GameEvent(GameEvent::named(BLOCK_DESTROY), center, context),
     ]
 }

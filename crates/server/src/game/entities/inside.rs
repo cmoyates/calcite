@@ -171,14 +171,24 @@ impl Entity {
         if calcite_data::freeze_immune(self.kind) || mob::never_freezes(self.kind) || mob::sulfur_swallowed(self) {
             return false;
         }
+        !self.wearing_freeze_immune_wearables()
+    }
+
+    /// LivingEntity.isWearingFreezeImmuneWearables.
+    pub fn wearing_freeze_immune_wearables(&self) -> bool {
         let Behavior::Mob(mob) = &self.behavior else {
-            return true;
+            return false;
         };
         let tags = tags();
         let wearables = tags.get(ITEM_TAGS, FREEZE_IMMUNE_WEARABLES);
-        !ARMOR.iter().any(|slot| {
+        ARMOR.iter().any(|slot| {
             mob.equipment.get(*slot).is_some_and(|stack| wearables.is_some_and(|items| items.contains(&stack.item)))
         })
+    }
+
+    /// Zombie freezingTracker affliction (26.4): in powder snow without freeze-immune wearables.
+    pub fn freezing_in_powder_snow(&self) -> bool {
+        self.in_powder_snow && !self.wearing_freeze_immune_wearables()
     }
 
     fn fire_immune_now(&self) -> bool {
@@ -358,6 +368,10 @@ impl Insider for EntityInsider<'_> {
 
     fn held_by_webs(&self) -> bool {
         mob::held_by_webs(self.entity)
+    }
+
+    fn held_by_powder_snow(&self) -> bool {
+        !mob::is_frostbite(self.entity)
     }
 
     fn ignores_block_triggers(&self) -> bool {

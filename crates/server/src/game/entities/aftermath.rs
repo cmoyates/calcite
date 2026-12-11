@@ -292,14 +292,14 @@ impl Game {
                     }
                 }
                 Effect::DeathNotice(notice) => self.announce_mob_death(level, id, notice),
-                Effect::RemoveBlock(block, poofs) => self.remove_block_by_mob(level, block, &poofs),
+                Effect::RemoveBlock(block, poofs, silent) => self.remove_block_by_mob(level, block, &poofs, silent),
                 Effect::WakeInfested(block, griefing) => self.wake_infested(level, id, block, griefing),
                 Effect::Infested(center, motion) => self.spawn_infested_silverfish(level, center, motion),
                 Effect::MergeIntoStone(block) => self.merge_into_stone(level, block),
                 Effect::Shoot(shot) => self.mob_shoot(level, id, &shot),
                 Effect::VehicleLookAt(vehicle, target) => self.vehicle_look_at(level, vehicle, &target),
                 Effect::BlockProgress(packet, block) => self.send_block_progress(level, block, &packet),
-                Effect::BreakDoor(door) => self.break_door(level, door),
+                Effect::BreakDoor(door) => self.break_door(level, id, door),
                 Effect::Nearby(packet, at) => {
                     self.send_nearby_packet(level, at, packet);
                 }

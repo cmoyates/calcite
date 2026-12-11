@@ -27,14 +27,7 @@ struct TuningFile {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct BlockNames {
-    pub trapdoor_tags: Vec<String>,
-    pub trapdoor_blocks: Vec<String>,
-    pub powder_snow: Vec<String>,
-    pub damaging: Vec<String>,
-    pub sticky_honey: Vec<String>,
-    pub cocoa: Vec<String>,
-    pub damage_cautious_blocks: Vec<String>,
-    pub damage_cautious_tags: Vec<String>,
+    pub path_type_tags: Vec<(String, String)>,
     pub burning_tags: Vec<String>,
     pub burning_blocks: Vec<String>,
     pub campfire_tags: Vec<String>,
@@ -181,16 +174,10 @@ fn load() -> Tuning {
 }
 
 fn check_blocks(names: &BlockNames) {
-    let blocks = [
-        &names.trapdoor_blocks,
-        &names.powder_snow,
-        &names.damaging,
-        &names.sticky_honey,
-        &names.cocoa,
-        &names.damage_cautious_blocks,
-        &names.burning_blocks,
-    ];
-    for name in blocks.into_iter().flatten().chain([&names.water, &names.lava]) {
+    for (path_type, _) in &names.path_type_tags {
+        assert!(crate::PathType::from_name(path_type).is_some(), "data/pathfinding.toml names the unknown path type {path_type}");
+    }
+    for name in names.burning_blocks.iter().chain([&names.water, &names.lava]) {
         assert!(Block::from_name(name).is_some(), "data/pathfinding.toml names the unknown block {name}");
     }
 }

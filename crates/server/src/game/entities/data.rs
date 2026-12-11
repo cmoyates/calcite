@@ -15,6 +15,11 @@ pub const FLAGS: u8 = 0;
 const AIR: u8 = 1;
 pub const CUSTOM_NAME: u8 = 2;
 pub const CUSTOM_NAME_VISIBLE: u8 = 3;
+/// LevelEvent.playParticlesAndSoundDestroyBlock (26.4): a silent entity shows the particles without the sound.
+pub fn destroy_block_event(silent: bool) -> i32 {
+    if silent { 2014 } else { 2001 }
+}
+
 pub const SILENT: u8 = 4;
 pub const NO_GRAVITY: u8 = 5;
 pub const POSE: u8 = 6;

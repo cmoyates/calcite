@@ -2,14 +2,13 @@ use calcite_ai::Grazed;
 use calcite_data::{Block, BlockState};
 use calcite_data::game_rule_ids::MOB_GRIEFING;
 
-use super::{mob, vibration_source};
+use super::{SILENT, destroy_block_event, mob, vibration_source};
 use crate::game::Game;
 use crate::world::blocks::{UPDATE_CLIENTS, UPDATE_LIMIT};
 use crate::world::game_events::{BLOCK_CHANGE, Context};
 
 const GRASS_BLOCK: &str = "minecraft:grass_block";
 const DIRT: &str = "minecraft:dirt";
-const DESTROY_EVENT: i32 = 2001;
 const AGE: &str = "age";
 
 fn named(name: &str) -> Block {
@@ -19,6 +18,7 @@ fn named(name: &str) -> Block {
 impl Game {
     pub(super) fn graze(&mut self, level: usize, id: i32, block: [i32; 3], grazed: Grazed) {
         if self.shared.world.rules.boolean(MOB_GRIEFING) {
+            let silent = self.entities[level].get(id).is_some_and(|entity| entity.data.boolean(SILENT));
             let world = &mut self.shared.world.levels[level];
             match grazed {
                 Grazed::Plant => {
@@ -26,7 +26,7 @@ impl Game {
                 }
                 Grazed::Grass => {
                     let grass = named(GRASS_BLOCK).default_state();
-                    world.level_event(DESTROY_EVENT, block, i32::from(grass.id()));
+                    world.level_event(destroy_block_event(silent), block, i32::from(grass.id()));
                     world.set_block(block, named(DIRT).default_state(), UPDATE_CLIENTS);
                 }
             }
@@ -42,6 +42,7 @@ impl Game {
     pub(super) fn raid(&mut self, level: usize, id: i32, block: [i32; 3], age: i32) {
         let carrots = self.shared.world.block_state(level, block);
         let source = self.entities[level].get(id).map(vibration_source);
+        let silent = self.entities[level].get(id).is_some_and(|entity| entity.data.boolean(SILENT));
         let world = &mut self.shared.world.levels[level];
         let eaten = match carrots.block().property(AGE) {
             Some(property) if age > 0 => carrots.with(property, (age - 1) as usize).unwrap_or(carrots),
@@ -50,7 +51,7 @@ impl Game {
         world.set_block(block, eaten, UPDATE_CLIENTS);
         if age > 0 {
             world.block_game_event(BLOCK_CHANGE, block, Context::of(source, None));
-            world.level_event(DESTROY_EVENT, block, i32::from(carrots.id()));
+            world.level_event(destroy_block_event(silent), block, i32::from(carrots.id()));
         }
         self.send_level_events(level);
     }

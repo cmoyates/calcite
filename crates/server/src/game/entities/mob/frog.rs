@@ -97,7 +97,7 @@ impl Frog {
 pub fn constructed(mob: &mut MobState) {
     mob.navigation = Navigation::of(NavigationKind::Frog, &mob.living);
     mob.navigation.malus.set(PathType::Water, WATER_MALUS);
-    mob.navigation.malus.set(PathType::Trapdoor, TRAPDOOR_MALUS);
+    mob.navigation.malus.set(PathType::DropDown, TRAPDOOR_MALUS);
     mob.controls.movement.style = MoveStyle::SmoothSwimming(SMOOTH_SWIMMING);
 }
 

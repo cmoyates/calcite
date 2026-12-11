@@ -13,6 +13,7 @@ import net.minecraft.world.scores.PlayerTeam;
 
 final class Watcher extends ServerPlayer {
     boolean spectator;
+    boolean inWater;
     boolean creative;
     boolean alive;
     boolean swimming;
@@ -130,5 +131,10 @@ final class Watcher extends ServerPlayer {
             case OFFHAND -> this.off;
             default -> ItemStack.EMPTY;
         };
+    }
+
+    @Override
+    public boolean isInWater() {
+        return this.inWater;
     }
 }

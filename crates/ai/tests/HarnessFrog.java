@@ -194,7 +194,7 @@ final class HarnessFrog extends Frog implements MobShell.Recorded {
     }
 
     @Override
-    public boolean isInFluidDeeperThan(double depth, TagKey<Fluid> fluid) {
+    public boolean isFluidDeepEnoughToSwim(TagKey<Fluid> fluid) {
         return false;
     }
 
@@ -256,5 +256,15 @@ final class HarnessFrog extends Frog implements MobShell.Recorded {
     @Override
     public PathNavigation getNavigation() {
         return this.navigation;
+    }
+
+    @Override
+    public boolean isSilent() {
+        return false;
+    }
+
+    @Override
+    public boolean isInLiquid() {
+        return this.isInWater() || this.isInLava();
     }
 }

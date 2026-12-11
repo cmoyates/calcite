@@ -55,6 +55,7 @@ pub use goals::{
     PandaLookAtPlayerGoal, PandaPanicGoal, PandaRollGoal, PandaSitGoal, PandaSneezeGoal, PandaView,
 };
 pub use goals::{DrownedAttackGoal, DrownedGoToBeachGoal, DrownedGoToWaterGoal, DrownedSwimUpGoal, DrownedTridentAttackGoal, DrownedView};
+pub use goals::{RangedZombieRangedAttackGoal, RangedZombieView};
 pub use goals::{BlazeAttackGoal, BlazeView, MoveTowardsRestrictionGoal, MoveTowardsTargetGoal, RangedAttackGoal, RangedAttackMob};
 pub use goals::{FollowMobGoal, Followee, FollowerView, LandOnOwnersShoulderGoal, ParrotWanderGoal, PerchView, Seat, ShoulderRiderView, WaterAvoidingRandomFlyingGoal, flying_position};
 pub use goals::{FollowPlayerRiddenEntityGoal, Ridden, Rider, RiddenFollowerView, air_and_water_pos, hover_pos};

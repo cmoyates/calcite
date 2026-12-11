@@ -19,7 +19,6 @@ const LAY_VOLUME: f32 = 0.3;
 const LAY_PITCH: f32 = 0.9;
 const LAY_PITCH_SPREAD: f32 = 0.2;
 const EGG_KINDS: i32 = 4;
-const DESTROY_EVENT: i32 = 2001;
 const ENTITY_ACTION: &str = "minecraft:entity_action";
 
 pub struct LaidEgg {
@@ -78,7 +77,8 @@ pub fn lay_egg_events(entity: &Entity, level: &crate::world::Level, alive: bool,
         return;
     }
     let below = level.block([x, y - 1, z]);
-    effects.push(Effect::LevelEvent(DESTROY_EVENT, [x, y, z], i32::from(below.id())));
+    let silent = entity.data.boolean(crate::game::entities::SILENT);
+    effects.push(Effect::LevelEvent(crate::game::entities::destroy_block_event(silent), [x, y, z], i32::from(below.id())));
     effects.push(game_event(entity, ENTITY_ACTION));
 }
 

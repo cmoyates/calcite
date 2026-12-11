@@ -22,7 +22,6 @@ const NIBBLE_CHANCE: f32 = 0.1;
 const NIBBLE_EVENT: u8 = 45;
 const AGGRO_CHANCE: f32 = 0.05;
 const FACEPLANT_DUST_CHANCE: f32 = 0.2;
-const DESTROY_EVENT: i32 = 2001;
 const BABY_AGE: i32 = -24000;
 const BABY_GROUP: i32 = 2;
 const MOUTH_CHANCE: f32 = 0.2;
@@ -142,7 +141,8 @@ pub fn tick_end(entity: &mut Entity, targeting: bool, level: &Level, level_rando
         }
         if fox::has(&entity.data, FOX_FACEPLANTED) && level_random.next_float() < FACEPLANT_DUST_CHANCE {
             let block = entity.body.block_position();
-            effects.push(Effect::LevelEvent(DESTROY_EVENT, block, i32::from(level.block(block).id())));
+            let event = crate::game::entities::destroy_block_event(entity.data.boolean(crate::game::entities::SILENT));
+            effects.push(Effect::LevelEvent(event, block, i32::from(level.block(block).id())));
         }
     }
     let crouching = fox::has(&entity.data, FOX_CROUCHING);

@@ -66,4 +66,9 @@ final class HarnessVillager extends Villager {
     public PlayerTeam getTeam() {
         return null;
     }
+
+    @Override
+    public boolean isSilent() {
+        return this.entityData != null && super.isSilent();
+    }
 }

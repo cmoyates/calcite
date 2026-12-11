@@ -22,6 +22,7 @@ pub struct RangedAttackGoal {
     attack_interval_max: i32,
     attack_radius: f32,
     attack_radius_sqr: f32,
+    stop_when_in_range: bool,
 }
 
 impl RangedAttackGoal {
@@ -39,7 +40,19 @@ impl RangedAttackGoal {
             attack_interval_max,
             attack_radius,
             attack_radius_sqr: attack_radius * attack_radius,
+            stop_when_in_range: true,
         }
+    }
+
+    /// RangedAttackGoal.stopWhenInRange (26.4): false keeps closing in while attacking.
+    pub fn moving_in_range(self) -> RangedAttackGoal {
+        RangedAttackGoal { stop_when_in_range: false, ..self }
+    }
+
+    /// The 26.4 IntSupplier intervals, read when the attack time is set.
+    pub(crate) fn set_attack_intervals(&mut self, (min, max): (i32, i32)) {
+        self.attack_interval_min = min;
+        self.attack_interval_max = max;
     }
 
     pub(crate) fn target_alive<C: RangedAttackMob>(&self, mob: &C) -> bool {
@@ -98,7 +111,7 @@ impl<C: RangedAttackMob> Goal<C> for RangedAttackGoal {
         let distance = mob.distance_to_sqr(target.position);
         let sees = mob.has_line_of_sight(&target);
         self.update_sight(sees);
-        if distance <= f64::from(self.attack_radius_sqr) && self.see_time >= SEE_TIME_TO_STOP {
+        if distance <= f64::from(self.attack_radius_sqr) && self.see_time >= SEE_TIME_TO_STOP && self.stop_when_in_range {
             mob.stop_navigation();
         } else {
             mob.move_to_entity(target.id, self.speed_modifier);

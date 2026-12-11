@@ -146,7 +146,7 @@ impl FrogView for MobCtx<'_> {
     }
 
     fn trapdoor_path(&mut self, block: [i32; 3]) -> bool {
-        self.navigate_own(|_, view, cache, walker| NodeEvaluator::static_path_type(view, Some(cache), walker, block) == PathType::Trapdoor)
+        self.navigate_own(|_, view, cache, walker| NodeEvaluator::static_path_type(view, Some(cache), walker, block) == PathType::DropDown)
     }
 }
 

@@ -71,6 +71,7 @@ pub const ROAR_GROUP: &str = "wild-roar";
 pub const DAYLIGHT_GROUP: &str = "wild-daylight";
 pub const SWARM_GROUP: &str = "wild-swarm";
 pub const FROST_GROUP: &str = "wild-frost";
+pub const FROSTBITE_GROUP: &str = "wild-frostbite";
 pub const STATUES_GROUP: &str = "wild-statues";
 pub const CUBS_GROUP: &str = "wild-cubs";
 pub const BERRIES_GROUP: &str = "wild-berries";
@@ -123,7 +124,7 @@ pub struct Wild {
     script: Script,
 }
 
-pub const ALL: [&Wild; 78] = [&BEARS, &FOXES, &PANDAS, &CATS, &ENDERMEN, &SLIMES, &DROWNED, &RAIDERS, &UNDEAD, &FARM, &VILLAGE, &NETHER, &HERDS, &POND, &MEADOW, &SEA, &DARK, &RARE, &BRUTES, &SKY, &ODD, &WARDEN, &STEEDS, &SHELLS, &DEEP, &CASTERS, &CHORES, &WITHER, &WOLOLO, &RAID, &BEDTIME, &AMBUSH, &SUMMONERS, &FIRE, &GUSTS, &STARE, &ROAR, &DAYLIGHT, &SWARM, &FROST, &STATUES, &CUBS, &BERRIES, &CHARGE, &GOO, &BOARS, &HEALERS, &BLINK, &EGGS, &BELL, &VICTORY, &TRIDENT, &HOLD, &FADING, &TRUST, &SNEEZE, &GRUMPY, &LURE, &MIMIC, &BULLETS, &SHOULDER, &SPLIT, &CARAVAN, &CREEP, &SHY, &DREAD, &TOW, &VOLLEY, &BARTER, &BEG, &TONGUE, &SWOOP, &NAP, &SPAWNING, &NETHER_SPAWNING, &END_SPAWNING, &NOISE_SPAWNING, &NOISE_TICKS];
+pub const ALL: [&Wild; 79] = [&BEARS, &FOXES, &PANDAS, &CATS, &ENDERMEN, &SLIMES, &DROWNED, &RAIDERS, &UNDEAD, &FARM, &VILLAGE, &NETHER, &HERDS, &POND, &MEADOW, &SEA, &DARK, &RARE, &BRUTES, &SKY, &ODD, &WARDEN, &STEEDS, &SHELLS, &DEEP, &CASTERS, &CHORES, &WITHER, &WOLOLO, &RAID, &BEDTIME, &AMBUSH, &SUMMONERS, &FIRE, &GUSTS, &STARE, &ROAR, &DAYLIGHT, &SWARM, &FROST, &FROSTBITE, &STATUES, &CUBS, &BERRIES, &CHARGE, &GOO, &BOARS, &HEALERS, &BLINK, &EGGS, &BELL, &VICTORY, &TRIDENT, &HOLD, &FADING, &TRUST, &SNEEZE, &GRUMPY, &LURE, &MIMIC, &BULLETS, &SHOULDER, &SPLIT, &CARAVAN, &CREEP, &SHY, &DREAD, &TOW, &VOLLEY, &BARTER, &BEG, &TONGUE, &SWOOP, &NAP, &SPAWNING, &NETHER_SPAWNING, &END_SPAWNING, &NOISE_SPAWNING, &NOISE_TICKS];
 
 pub const BEARS: Wild = Wild {
     group: BEARS_GROUP,
@@ -1281,6 +1282,25 @@ pub const FROST: Wild = Wild {
 };
 
 const FROST_TICKS: u64 = 300;
+
+/// 26.4 frostbite: a freezing zombie converts, an ice ball thrower, a freezing brawler.
+pub const FROSTBITE: Wild = Wild {
+    group: FROSTBITE_GROUP,
+    scene: &[
+        "time set 18000",
+        "effect give @s resistance infinite 3 true",
+        "fill 2 -61 19 4 -57 21 minecraft:glass hollow",
+        "fill 3 -60 20 3 -58 20 minecraft:powder_snow",
+    ],
+    masked: None,
+    mobs: &[
+        r#"summon zombie 3.5 -60 20.5 {UUID:[I;9,9,87,1],PersistenceRequired:1b,FrostbiteConversionTime:150,Tags:["wild"]}"#,
+        r#"summon frostbite 14.5 -60 18.5 {UUID:[I;9,9,87,2],PersistenceRequired:1b,equipment:{mainhand:{id:"minecraft:ice_ball",count:1}},Tags:["wild"]}"#,
+        r#"summon frostbite 8.5 -60 14.5 {UUID:[I;9,9,87,3],PersistenceRequired:1b,Tags:["wild"]}"#,
+    ],
+    looks: &["data get entity 00000009-0000-0009-0000-005700000002 Pos", "data get entity @s active_effects"],
+    script: |session| play(session, &FROSTBITE),
+};
 
 pub const BOARS: Wild = Wild {
     group: BOARS_GROUP,

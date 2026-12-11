@@ -45,7 +45,7 @@ import net.minecraft.world.entity.ai.memory.WalkTarget;
 import net.minecraft.world.entity.ai.navigation.PathNavigation;
 import net.minecraft.world.entity.ai.village.poi.PoiRecord;
 import net.minecraft.world.entity.ai.village.poi.PoiType;
-import net.minecraft.world.entity.ai.village.poi.PoiTypes;
+import net.minecraft.world.entity.ai.village.poi.PoiTypeIds;
 import net.minecraft.world.entity.animal.pig.Pig;
 import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.entity.npc.villager.VillagerData;
@@ -126,8 +126,8 @@ public class VillagerPoiParity {
             AcquirePoi.create(none.value().acquirableJobSite(), MemoryModuleType.JOB_SITE, MemoryModuleType.POTENTIAL_JOB_SITE, true, Optional.empty(), (l, p) -> true),
             new GoToPotentialJobSite(0.5F),
             YieldJobSite.create(0.5F),
-            AcquirePoi.create(p -> p.is(PoiTypes.HOME), MemoryModuleType.HOME, false, Optional.of((byte) 14), freeBed),
-            AcquirePoi.create(p -> p.is(PoiTypes.MEETING), MemoryModuleType.MEETING_POINT, true, Optional.of((byte) 14)),
+            AcquirePoi.create(p -> p.is(PoiTypeIds.HOME), MemoryModuleType.HOME, false, Optional.of((byte) 14), freeBed),
+            AcquirePoi.create(p -> p.is(PoiTypeIds.MEETING), MemoryModuleType.MEETING_POINT, true, Optional.of((byte) 14)),
             AssignProfessionFromJobSite.create(),
             ResetProfession.create()
         );

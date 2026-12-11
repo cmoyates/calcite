@@ -10,6 +10,7 @@ import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.control.JumpControl;
 import net.minecraft.world.entity.ai.control.LookControl;
+import net.minecraft.world.entity.ai.control.StandardLookControl;
 import net.minecraft.world.entity.ai.control.MoveControl;
 import net.minecraft.world.entity.ai.navigation.PathNavigation;
 import net.minecraft.world.entity.animal.turtle.Turtle;
@@ -46,7 +47,7 @@ final class HarnessTurtle extends Turtle {
         } catch (ReflectiveOperationException error) {
             throw new IllegalStateException(error);
         }
-        mob.lookControl = new LookControl(mob);
+        mob.lookControl = new StandardLookControl(mob);
         mob.jumpControl = new JumpControl(mob);
         return mob;
     }
@@ -103,5 +104,15 @@ final class HarnessTurtle extends Turtle {
     @Override
     public PathNavigation getNavigation() {
         return this.navigation;
+    }
+
+    @Override
+    public boolean isSilent() {
+        return false;
+    }
+
+    @Override
+    public boolean isInLiquid() {
+        return this.isInWater() || this.isInLava();
     }
 }

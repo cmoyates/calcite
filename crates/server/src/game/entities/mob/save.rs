@@ -27,7 +27,7 @@ fn flag(value: bool) -> Tag {
 
 
 impl MobState {
-    pub fn save(&self, data: &SynchedData, tick_count: i32, (eyes_in_water, in_powder_snow): (bool, bool), put: &mut impl FnMut(&str, Tag)) {
+    pub fn save(&self, data: &SynchedData, tick_count: i32, (eyes_in_water, in_powder_snow, freezing): (bool, bool, bool), put: &mut impl FnMut(&str, Tag)) {
         let living = &self.living;
         put("Health", Tag::Float(health(data)));
         put("HurtTime", Tag::Short(living.hurt_time as i16));
@@ -92,7 +92,7 @@ impl MobState {
             MobKind::Villager(villager) => villager.save(data, put),
             MobKind::Trader(trader) => trader.save(put),
             MobKind::Zombie(zombie) => {
-                zombie.save(data, eyes_in_water, put);
+                zombie.save(data, (eyes_in_water, freezing), put);
                 if let Some(villager) = zombie.villager.as_deref() {
                     villager.save(data, put);
                 }

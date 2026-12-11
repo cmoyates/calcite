@@ -35,8 +35,8 @@ enum PathType {
     Walkable,
     Water,
     WaterBorder,
-    Trapdoor,
-    OnTopOfTrapdoor,
+    DropDown,
+    OnTopOfDropDown,
 }
 
 fn pond_column(x: i32, z: i32) -> bool {
@@ -70,7 +70,7 @@ impl World {
     fn type_from_state(&self, block: [i32; 3]) -> PathType {
         let pond = &self.thinking.pond;
         if pond.lily(block) {
-            PathType::Trapdoor
+            PathType::DropDown
         } else if pond.water(block) {
             PathType::Water
         } else if self.stone(block) {
@@ -100,7 +100,7 @@ impl World {
         }
         match self.type_from_state([x, y - 1, z]) {
             PathType::Open | PathType::Water | PathType::Walkable => PathType::Open,
-            PathType::Trapdoor => PathType::OnTopOfTrapdoor,
+            PathType::DropDown => PathType::OnTopOfDropDown,
             _ => self.neighbours([x, y, z]),
         }
     }
@@ -114,10 +114,10 @@ pub fn pond_malus(world: &World, block: [i32; 3]) -> bool {
     let (water, trapdoor) = if world.thinking.tank.on { (0.0, 0.0) } else { (WATER_MALUS, TRAPDOOR_MALUS) };
     let malus = match world.static_path_type(block) {
         PathType::Blocked => -1.0,
-        PathType::Open | PathType::Walkable | PathType::OnTopOfTrapdoor => 0.0,
+        PathType::Open | PathType::Walkable | PathType::OnTopOfDropDown => 0.0,
         PathType::Water => water,
         PathType::WaterBorder => 8.0,
-        PathType::Trapdoor => trapdoor,
+        PathType::DropDown => trapdoor,
     };
     malus != 0.0
 }
@@ -235,6 +235,6 @@ impl FrogView for World {
     }
 
     fn trapdoor_path(&mut self, block: [i32; 3]) -> bool {
-        self.static_path_type(block) == PathType::Trapdoor
+        self.static_path_type(block) == PathType::DropDown
     }
 }

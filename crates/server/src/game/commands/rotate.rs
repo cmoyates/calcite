@@ -43,6 +43,7 @@ fn rotate(game: &mut Game, context: &Ctx) -> Result<i32, CommandError> {
             if let Some(entity) = game.entities[level].member_or_limb_mut(id) {
                 entity.body.force_rotation([y_rot, x_rot], relatives);
             }
+            super::teleport::override_look_control(game, level, id);
         }
     }
     Ok(success(game, context, target))

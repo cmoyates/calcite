@@ -18,7 +18,9 @@ const POTION_CONTENTS: &str = "minecraft:potion_contents";
 const PIERCING: &str = "minecraft:projectile_piercing";
 const HAND_DROP: f32 = 0.1;
 const TARGET_HEIGHT_SHARE: f64 = 0.333_333_333_333_333_3;
-const LIFT_PER_DISTANCE: f32 = 0.2;
+/// Projectile.getTrajectoryCorrectionFactor (26.4): gravity * 4, arrows and tridents fall 0.05.
+const ARROW_GRAVITY: f64 = 0.05;
+const LIFT_PER_DISTANCE: f64 = ARROW_GRAVITY * 4.0;
 const VELOCITY: f32 = 1.6;
 const BASE_UNCERTAINTY: i32 = 14;
 const UNCERTAINTY_PER_DIFFICULTY: i32 = 4;
@@ -44,7 +46,7 @@ fn lobbed_at(origin: [f64; 3], (target, height): ([f64; 3], f32)) -> [f64; 3] {
     let yd = target[1] + f64::from(height) * TARGET_HEIGHT_SHARE - origin[1];
     let zd = target[2] - origin[2];
     let distance = (xd * xd + zd * zd).sqrt();
-    [xd, yd + distance * f64::from(LIFT_PER_DISTANCE), zd]
+    [xd, yd + distance * LIFT_PER_DISTANCE, zd]
 }
 
 fn with_effect(stack: &mut ItemStack, effect: EffectInstance) {

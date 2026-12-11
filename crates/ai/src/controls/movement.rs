@@ -61,6 +61,8 @@ pub struct MoveControl {
     strafe_walkable: Option<([i32; 3], bool)>,
     pub(super) operation: Operation,
     pub style: MoveStyle,
+    /// !Mob.isLookControlActive (26.4): a command just set the facing, so moving keeps it.
+    pub(crate) keeps_facing: bool,
 }
 
 impl MoveControl {
@@ -211,7 +213,9 @@ impl MoveControl {
             mob.set_zza(0.0);
             return;
         }
-        mob.set_y_rot(rotlerp(mob.y_rot(), y_rot_towards(xd, zd), MAX_TURN));
+        if !self.keeps_facing {
+            mob.set_y_rot(rotlerp(mob.y_rot(), y_rot_towards(xd, zd), MAX_TURN));
+        }
         mob.set_speed((self.speed_modifier * mob.movement_speed()) as f32);
         let block = mob.block_position();
         let climbs = yd > f64::from(mob.max_up_step()) && xd * xd + zd * zd < f64::from(mob.width().max(1.0));

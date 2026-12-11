@@ -127,7 +127,7 @@ pub fn register_goals(mob: &mut MobState) {
     goals.add_goal(3, Box::new(LandOnOwnersShoulderGoal::default()));
     goals.add_goal(3, Box::new(FollowMobGoal::new(FOLLOW_MOB_SPEED, FOLLOW_MOB_STOP, FOLLOW_MOB_AREA)));
     mob.controls.movement.style = MoveStyle::Flying { max_turn: FLYING_MAX_TURN, hovers_in_place: false };
-    for path_type in [PathType::FireInNeighbor, PathType::Fire, PathType::Cocoa] {
+    for path_type in [PathType::FireInNeighbor, PathType::Fire, PathType::AvoidInAir] {
         mob.navigation.malus.set(path_type, -1.0);
     }
 }

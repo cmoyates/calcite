@@ -210,10 +210,11 @@ impl PathNavigation {
             self.replace_path(None);
             return false;
         };
-        if path.same_as(self.path.as_ref()) {
-            self.retire(path);
-        } else {
+        let path_changed = !path.same_as(self.path.as_ref());
+        if path_changed {
             self.replace_path(Some(path));
+        } else {
+            self.retire(path);
         }
         if self.is_done() {
             return false;
@@ -223,9 +224,10 @@ impl PathNavigation {
             return false;
         }
         self.speed_modifier = speed_modifier;
-        let position = self.temp_mob_pos(level, mob);
-        self.last_stuck_check = self.tick;
-        self.last_stuck_check_pos = position;
+        // 26.4: keeping the same path keeps the stuck check's baseline.
+        if path_changed {
+            self.reset_stuck_check(level, mob);
+        }
         true
     }
 }

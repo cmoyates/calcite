@@ -29,6 +29,7 @@ import net.minecraft.world.phys.Vec3;
 final class Townie extends Villager implements MobShell.Recorded {
     static List<ResourceKey<VillagerProfession>> professions;
     boolean baby;
+    boolean inWater;
     boolean sleeping;
     boolean alive;
     boolean restocks;
@@ -249,5 +250,10 @@ final class Townie extends Villager implements MobShell.Recorded {
     @Override
     public void setItemSlot(EquipmentSlot slot, ItemStack itemStack) {
         this.log.add("hold " + slot.getName() + " " + BuiltInRegistries.ITEM.getKey(itemStack.getItem()).getPath());
+    }
+
+    @Override
+    public boolean isInWater() {
+        return this.inWater;
     }
 }

@@ -257,9 +257,12 @@ impl<C: PhantomView> Goal<C> for PhantomSweepAttackGoal {
         mob.set_move_target([x, y + f64::from(target.size[1]) * 0.5, z]);
         let reach = inflated(own_box(mob), [BITE_REACH; 3]);
         if boxes_intersect(reach, body_box(target.position, target.size)) {
-            mob.hurt_target(target.id);
             mob.set_phase(PhantomPhase::Circle);
-            mob.bite_event();
+            // 26.4: a phantom only bites what it can see.
+            if mob.line_of_sight(&target) {
+                mob.hurt_target(target.id);
+                mob.bite_event();
+            }
         } else if mob.horizontal_collision() || mob.hurt_recently() {
             mob.set_phase(PhantomPhase::Circle);
         }

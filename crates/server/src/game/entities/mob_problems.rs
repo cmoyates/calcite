@@ -35,7 +35,10 @@ const ZOGLIN: &str = "minecraft:zoglin";
 const RAIDERS: [&str; 6] = ["minecraft:pillager", "minecraft:vindicator", "minecraft:evoker", "minecraft:illusioner", "minecraft:ravager", "minecraft:witch"];
 const SPELLCASTERS: [&str; 2] = ["minecraft:evoker", "minecraft:illusioner"];
 const PIGLINS: [&str; 2] = ["minecraft:piglin", "minecraft:piglin_brute"];
-const ZOMBIES: [&str; 5] = ["minecraft:zombie", "minecraft:husk", "minecraft:drowned", "minecraft:zombie_villager", "minecraft:zombified_piglin"];
+const ZOMBIES: [&str; 6] = ["minecraft:zombie", "minecraft:husk", "minecraft:drowned", "minecraft:zombie_villager", "minecraft:zombified_piglin", "minecraft:frostbite"];
+/// Zombie.convertsInWater and convertsWhenFreezing (26.4): only these read their tracker fields.
+const ZOMBIES_DROWNING: [&str; 3] = ["minecraft:zombie", "minecraft:husk", "minecraft:frostbite"];
+const ZOMBIES_FREEZING: [&str; 3] = ["minecraft:zombie", "minecraft:husk", "minecraft:drowned"];
 const NOT_CONVERTING: i32 = -1;
 const SALMON_SIZES: [&str; 3] = ["small", "medium", "large"];
 const ARMADILLO_STATES: [&str; 4] = ["idle", "rolling", "scared", "unrolling"];
@@ -180,8 +183,14 @@ fn own_fields(name: &str, input: &mut Input) {
     if ZOMBIES.contains(&name) {
         input.boolean_or("IsBaby", false);
         input.boolean_or("CanBreakDoors", false);
-        input.int_or("InWaterTime", 0);
-        input.int_or("DrownedConversionTime", NOT_CONVERTING);
+        if ZOMBIES_DROWNING.contains(&name) {
+            input.int_or("InWaterTime", 0);
+            input.int_or("DrownedConversionTime", NOT_CONVERTING);
+        }
+        if ZOMBIES_FREEZING.contains(&name) {
+            input.int_or("FreezingTime", 0);
+            input.int_or("FrostbiteConversionTime", NOT_CONVERTING);
+        }
     }
     match name {
         SALMON => {

@@ -43,6 +43,7 @@ mod chicken;
 mod combat;
 mod conversion;
 mod conversion_tracker;
+mod frostbite;
 mod hostile;
 mod cow;
 mod crowding;
@@ -441,7 +442,7 @@ impl MobState {
 
 const SUBCLASSES: [(&str, &[&str]); 1] = [(
     zombie::ZOMBIE,
-    &[zombie::ZOMBIE, zombie::HUSK, "minecraft:drowned", "minecraft:zombie_villager", zombified_piglin::ZOMBIFIED_PIGLIN],
+    &[zombie::ZOMBIE, zombie::HUSK, "minecraft:drowned", "minecraft:zombie_villager", zombified_piglin::ZOMBIFIED_PIGLIN, zombie::FROSTBITE],
 )];
 
 pub fn instance_of(kind: usize, class: usize) -> bool {
@@ -462,6 +463,10 @@ pub(super) fn mob_mut(behavior: &mut Behavior) -> &mut MobState {
 
 pub fn affected_by_potions(entity: &Entity) -> bool {
     armor_stand(entity).is_none() && !dead_or_dying(entity)
+}
+
+pub fn is_frostbite(entity: &Entity) -> bool {
+    matches!(state(entity).map(|mob| &mob.kind), Some(MobKind::Zombie(zombie)) if zombie.frostbite())
 }
 
 pub fn held_by_webs(entity: &Entity) -> bool {

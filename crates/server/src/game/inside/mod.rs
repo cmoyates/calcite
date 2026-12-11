@@ -113,6 +113,11 @@ pub trait Insider {
         true
     }
 
+    /// Frostbite.makeStuckInBlock (26.4) ignores powder snow.
+    fn held_by_powder_snow(&self) -> bool {
+        true
+    }
+
     fn ignores_block_triggers(&self) -> bool {
         false
     }

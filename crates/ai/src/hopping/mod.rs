@@ -154,8 +154,11 @@ pub fn tick_controls<C: HopperView>(mob: &mut C, navigating: bool) {
         set_speed_modifier(mob, movement.next_jump_speed());
     }
     let (body, controls) = mob.parts();
+    controls.movement.keeps_facing = controls.look_overridden;
     controls.movement.tick(body, &mut controls.jump, navigating);
-    controls.look.tick(body, navigating);
+    if !controls.look_overridden {
+        controls.look.tick(body, navigating);
+    }
     if mob.controls().jump.take_jump() {
         start_jumping(mob);
     }

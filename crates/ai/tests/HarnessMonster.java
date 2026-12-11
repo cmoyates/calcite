@@ -63,4 +63,9 @@ final class HarnessMonster extends Zombie {
     public PlayerTeam getTeam() {
         return null;
     }
+
+    @Override
+    public boolean isSilent() {
+        return this.entityData != null && super.isSilent();
+    }
 }

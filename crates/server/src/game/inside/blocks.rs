@@ -199,7 +199,9 @@ fn sweet_berry_bush(insider: &mut impl Insider, state: BlockState) {
 fn powder_snow(insider: &mut impl Insider, around: &Surroundings, at: &Intersection, collector: &mut Collector) {
     let in_snow = around.world.block_state(around.level, insider.body().block_position()).block();
     if !insider.living() || Some(in_snow) == KNOWN.powder_snow {
-        insider.make_stuck(SNOW_SLOWDOWN);
+        if insider.held_by_powder_snow() {
+            insider.make_stuck(SNOW_SLOWDOWN);
+        }
         let known = insider.known_movement();
         if known[0] != 0.0 || known[2] != 0.0 {
             let position = insider.body().position;

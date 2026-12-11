@@ -256,9 +256,11 @@ fn finish_after_thought(
     effects.extend(super::grew_up(entity, was_baby));
     let tick_count = entity.tick_count;
     let flags = super::reins::control_flags(entity, store);
-    mob_mut(&mut entity.behavior).selectors.update_control_flags(tick_count, (flags.no_mob_controller, flags.not_in_boat), flags.gates_targets);
+    let mob = mob_mut(&mut entity.behavior);
+    mob.selectors.update_control_flags(tick_count, (flags.no_mob_controller, flags.not_in_boat), flags.gates_targets);
+    mob.controls.look_overridden = false;
     effects.extend(motion_effects(entity));
-    track_drowning(entity, &mut effects);
+    track_conversions(entity, &mut effects);
     let game_time = world.levels[level].game_time();
     let Entity { data, behavior, .. } = entity;
     if let Behavior::Mob(mob) = behavior
@@ -289,22 +291,23 @@ fn finish_after_thought(
     effects
 }
 
-fn track_drowning(entity: &mut Entity, effects: &mut Vec<Effect>) {
+fn track_conversions(entity: &mut Entity, effects: &mut Vec<Effect>) {
     if !alive(entity) || !super::is_mob(entity) || no_ai(&entity.data) {
         return;
     }
     let eyes_in_water = entity.eye_in_water();
+    let freezing = entity.freezing_in_powder_snow();
     let block = entity.body.block_position();
     let silent = entity.data.boolean(SILENT);
     let Entity { data, behavior, .. } = entity;
     let MobKind::Zombie(zombie) = &mut mob_mut(behavior).kind else {
         return;
     };
-    let Some(drowning) = zombie.track_drowning(data, eyes_in_water) else {
+    let Some(conversion) = zombie.track_drowning(data, eyes_in_water).or_else(|| zombie.track_freezing(data, freezing)) else {
         return;
     };
-    let after = if silent { Vec::new() } else { vec![Effect::LevelEvent(drowning.event, block, 0)] };
-    effects.push(Effect::Convert(Box::new(Conversion { kind: drowning.into, keep: true, after, grown_from: None, finalized: false })));
+    let after = if silent { Vec::new() } else { vec![Effect::LevelEvent(conversion.event, block, 0)] };
+    effects.push(Effect::Convert(Box::new(Conversion { kind: conversion.into, keep: true, after, grown_from: None, finalized: false })));
 }
 
 fn effective_ai(entity: &Entity) -> bool {

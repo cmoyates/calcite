@@ -64,7 +64,7 @@ impl PathNavigation {
                 position[1] > next[1] && !body.on_ground && floor(position[0]) == floor(next[0]) && floor(position[2]) == floor(next[2])
             };
             if advance {
-                self.path.as_mut().expect("the path is checked above").advance();
+                self.advance_path(level, mob);
             }
         }
         if let Some(path) = &self.path
@@ -145,7 +145,7 @@ impl PathNavigation {
         let waypoint = f64::from(self.max_distance_to_waypoint);
         let close = x_distance < waypoint && z_distance < waypoint && y_distance < f64::from(self.max_vertical_distance_to_waypoint());
         if close || self.can_cut_corner(path.next_node().path_type) && self.should_target_next_node(level, mob, position) {
-            self.path.as_mut().expect("following needs a path").advance();
+            self.advance_path(level, mob);
         }
         self.do_stuck_detection(level, mob, position);
     }
@@ -176,6 +176,20 @@ impl PathNavigation {
         let mob_direction = normalize(to_current);
         let path_direction = normalize(to_next);
         path_direction[0] * mob_direction[0] + path_direction[1] * mob_direction[1] + path_direction[2] * mob_direction[2] < 0.0
+    }
+
+    /// PathNavigation.resetStuckCheck: the stuck check measures from here and now.
+    pub(super) fn reset_stuck_check<L: NavigationLevel>(&mut self, level: &L, mob: &impl NavigationMob) {
+        self.last_stuck_check = self.tick;
+        self.last_stuck_check_pos = self.temp_mob_pos(level, mob);
+    }
+
+    /// PathNavigation.advancePath (26.4): reaching a node restarts the stuck check.
+    fn advance_path<L: NavigationLevel>(&mut self, level: &L, mob: &impl NavigationMob) {
+        if let Some(path) = self.path.as_mut() {
+            path.advance();
+            self.reset_stuck_check(level, mob);
+        }
     }
 
     fn do_stuck_detection<L: NavigationLevel>(&mut self, level: &L, mob: &impl NavigationMob, position: [f64; 3]) {
