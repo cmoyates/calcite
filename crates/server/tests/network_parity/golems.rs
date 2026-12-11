@@ -86,13 +86,19 @@ const WORKSHOP: &[&str] = &[
     "tick freeze",
     "setblock 24 -60 0 minecraft:snow_block",
     "setblock 24 -59 0 minecraft:snow_block",
-    "setblock 24 -58 0 minecraft:carved_pumpkin",
+];
+// Golems built by these heads start their trackers here: synced in phase with BUILT, so every dying golem's first
+// attribute sync lands on the same stepped tick (otherwise its interval phase follows wall-clock command timing).
+const SNOW_HEAD: &str = "setblock 24 -58 0 minecraft:carved_pumpkin";
+const IRON_FRAME: &[&str] = &[
     "setblock 28 -60 0 minecraft:iron_block",
     "fill 27 -59 0 29 -59 0 minecraft:iron_block",
     "setblock 28 -58 0 minecraft:jack_o_lantern[facing=west]",
     "setblock 32 -60 0 minecraft:iron_block",
     "fill 32 -59 -1 32 -59 1 minecraft:iron_block",
-    "setblock 32 -58 0 minecraft:carved_pumpkin",
+];
+const IRON_HEAD: &str = "setblock 32 -58 0 minecraft:carved_pumpkin";
+const UNFINISHED: &[&str] = &[
     "setblock 36 -60 0 minecraft:iron_block",
     "fill 35 -59 0 37 -59 0 minecraft:iron_block",
     "setblock 35 -60 0 minecraft:stone",
@@ -195,7 +201,11 @@ fn build(session: &mut Session) {
     session.transcript.hidden_mover_kinds.extend([type_id(IRON_GOLEM), type_id(SNOW_GOLEM)]);
     session.transcript.attributes_last = true;
     console::run(session, WORKSHOP);
-    let summoned = synced_command(session, BUILT, SETTLE);
+    let summoned = synced_command(session, SNOW_HEAD, SETTLE);
+    console::run(session, IRON_FRAME);
+    command_in_phase(session, summoned, IRON_HEAD, SETTLE);
+    console::run(session, UNFINISHED);
+    command_in_phase(session, summoned, BUILT, SETTLE);
     console::run(session, BUILT_CHECKS);
     finish(session, summoned);
 }
