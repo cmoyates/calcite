@@ -9,6 +9,8 @@ pub const GROUP: &str = "happy-ghast-riders";
 const SETUP: &[&str] = &[
     "tick freeze",
     "gamerule keep_inventory true",
+    // Otherwise the saved foodTickTimer counts wall-clock ticks of natural healing.
+    "gamerule natural_health_regeneration false",
     r#"summon happy_ghast 0.5 -60 6.5 {NoAI:1b,UUID:[I;7,7,7,1],Tags:["carrier"],equipment:{body:{id:"minecraft:white_harness",count:1}}}"#,
     "tick step 3",
     r#"summon happy_ghast 8.5 -60 6.5 {NoAI:1b,UUID:[I;7,7,7,2],Tags:["shared"],equipment:{body:{id:"minecraft:white_harness",count:1}}}"#,
@@ -22,7 +24,15 @@ const TELEPORTED: &[&str] = &[
 const LEFT_BEHIND: &[&str] = &["data get entity @e[tag=carrier,limit=1] still_timeout"];
 const SHARE: &[&str] = &["ride Operator mount @e[tag=shared,limit=1]", "ride Victim mount @e[tag=shared,limit=1]"];
 const SHARED_LATER: &[&str] = &["data get entity @e[tag=shared,limit=1] still_timeout", "data get entity @e[tag=shared,limit=1] Passengers"];
-const CLEANUP: &[&str] = &["ride Operator dismount", "kill @e[type=happy_ghast]", "kill @e[type=item]", "tick unfreeze"];
+// Dismounted in mid-air, the Operator's server-side Motion falls freely until the final save, a wall-clock number of
+// ticks later; standing on the ground stops it every tick.
+const CLEANUP: &[&str] = &[
+    "ride Operator dismount",
+    "tp Operator 0.5 -60 0.5",
+    "kill @e[type=happy_ghast]",
+    "kill @e[type=item]",
+    "tick unfreeze",
+];
 
 pub fn compare(vanilla: SocketAddr, ours: SocketAddr) -> Vec<String> {
     compare_parties((vanilla, None), (ours, None), GROUP, ride_and_leave)
