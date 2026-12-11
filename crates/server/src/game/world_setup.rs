@@ -21,8 +21,13 @@ impl Game {
         }
         let world = &mut self.shared.world;
         world.finish_preparing(preparing);
-        if creating && world.is_debug {
+        let debug = world.is_debug;
+        if creating && debug {
             self.setup_debug_level();
+        }
+        // MinecraftServer.loadLevel (26.4): a debug world always starts frozen, new or loaded.
+        if debug {
+            self.set_frozen(true);
         }
     }
 
