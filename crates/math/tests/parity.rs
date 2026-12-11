@@ -84,4 +84,5 @@ binary! {
     pow_matches_vanilla: "pow" => calcite_math::pow,
     atan2_matches_vanilla: "atan2" => calcite_math::atan2,
     hypot_matches_vanilla: "hypot" => calcite_math::hypot,
+    remainder_matches_vanilla: "fmod" => calcite_math::remainder,
 }

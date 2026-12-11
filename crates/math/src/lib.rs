@@ -75,6 +75,20 @@ pub fn hypot(x: f64, y: f64) -> f64 {
     fdlibm::hypot(x, y)
 }
 
+/// Java's double `%`: the exact remainder, as Rust's `%` computes it, except that x86_64 HotSpot (its fmod stub, in every
+/// execution mode) answers an invalid remainder (`x % 0`, `inf % y`) with the x86 default NaN, sign bit set, where
+/// Rust's fmod gives a positive NaN.
+pub fn remainder(dividend: f64, divisor: f64) -> f64 {
+    let remainder = dividend % divisor;
+    if cfg!(target_arch = "x86_64") && remainder.is_nan() && !dividend.is_nan() && !divisor.is_nan() {
+        return f64::from_bits(X86_DEFAULT_NAN);
+    }
+    remainder
+}
+
+/// The NaN x86 SSE arithmetic produces for an invalid operation (0 * inf, inf - inf, 0 / 0): negative, quiet.
+const X86_DEFAULT_NAN: u64 = 0xfff8_0000_0000_0000;
+
 pub fn min_f32(a: f32, b: f32) -> f32 {
     if a.is_nan() {
         return a;

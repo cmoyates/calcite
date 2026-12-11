@@ -25,6 +25,7 @@ public class MathParity {
             case "pow" -> Math::pow;
             case "atan2" -> Math::atan2;
             case "hypot" -> Math::hypot;
+            case "fmod" -> (a, b) -> a % b;
             default -> null;
         };
         if (binary != null) {
