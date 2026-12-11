@@ -92,7 +92,7 @@ fn steer(entity: &mut Entity, arena: &Arena, effects: &mut Vec<Effect>) -> bool 
     check_crystals(&mut me, arena, reach);
     let delta = me.body.delta;
     let horizontal = (delta[0] * delta[0] + delta[2] * delta[2]).sqrt() as f32;
-    let flap_speed = FLAP_BASE / (horizontal * FLAP_SCALE + 1.0) * 2.0_f64.powf(delta[1]) as f32;
+    let flap_speed = FLAP_BASE / (horizontal * FLAP_SCALE + 1.0) * calcite_math::pow(2.0, delta[1]) as f32;
     if me.dragon.phases.current().sitting() {
         me.dragon.flap_time += SITTING_FLAP;
     } else if me.dragon.in_wall {
