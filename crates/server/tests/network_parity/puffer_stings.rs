@@ -36,8 +36,8 @@ pub fn compare(vanilla: SocketAddr, ours: SocketAddr) -> Vec<String> {
 fn stung(session: &mut Session) {
     session.transcript.confirm_teleports = true;
     commands::run(session, ARENA);
+    session.step("leaves creative before the fish arrives", &[play::chat_command(EXPOSED)], SETTLE);
     let summoned = synced_command(session, PUFFER, SETTLE);
-    session.step("leaves creative beside the puffed fish", &[play::chat_command(EXPOSED)], SETTLE);
     session.step("respawns after the sting", &[play::client_command(PERFORM_RESPAWN)], SETTLE);
     commands::run(session, RECOVER);
     step_ticks_in_phase(session, summoned, DYING_TICKS);
