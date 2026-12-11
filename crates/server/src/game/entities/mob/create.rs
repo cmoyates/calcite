@@ -11,7 +11,8 @@ use crate::game::entities::data::SynchedData;
 use crate::game::entities::entity::{Behavior, Entity};
 use crate::game::play::Located;
 
-const NEW_ENTITY_TURN: f32 = std::f64::consts::TAU as f32;
+/// LivingEntity's constructor faces a random way: degrees since 26.4, where 26.3 scaled by 2π.
+const NEW_ENTITY_TURN: f32 = 360.0;
 
 pub fn create_mob(kind: usize, id: i32) -> Option<Entity> {
     let mob_kind = match entity_types()[kind].name {

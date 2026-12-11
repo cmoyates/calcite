@@ -1,4 +1,4 @@
-use super::{Body, Physique, Place};
+use super::Body;
 use crate::physics::Aabb;
 use crate::world::Level;
 use crate::world::fluids::FluidContact;
@@ -51,9 +51,6 @@ impl Body {
         };
         let in_water = contact.is_in(true);
         let splashed = (in_water && !wading.in_water && !wading.first_tick).then_some(self.delta);
-        if in_water {
-            self.reset_fall();
-        }
         if wading.pushing != Pushing::None {
             let player = wading.pushing == Pushing::Player;
             if in_water && let Some(impulse) = contact.impulse(true, self.delta, WATER_PUSH, player) {
@@ -65,31 +62,5 @@ impl Body {
             }
         }
         Waded { contact, in_water, splashed }
-    }
-
-    pub fn start_wading(&mut self, wading: Wading) {
-        self.wading = Some(wading);
-        self.waded = None;
-    }
-
-    pub fn finish_wading(&mut self) -> Option<Option<Waded>> {
-        self.wading.take().map(|_| self.waded.take())
-    }
-
-    pub(super) fn wade_while_moving(&mut self, place: &Place) {
-        let Some(wading) = self.wading.filter(|wading| !wading.in_water) else {
-            return;
-        };
-        let level = &place.world.levels[place.level];
-        let mut waded = self.wade(level, self.area(place.size), place.size.eye_height, &wading);
-        if let Some(earlier) = self.waded.take() {
-            waded.splashed = waded.splashed.or(earlier.splashed);
-        }
-        self.wading = Some(Wading { in_water: waded.in_water, ..wading });
-        self.waded = Some(waded);
-    }
-
-    pub(super) fn wet(&self, physique: &Physique) -> bool {
-        physique.immersion.in_water || self.waded.as_ref().is_some_and(|waded| waded.in_water)
     }
 }

@@ -1,6 +1,7 @@
 use calcite_data::{BlockState, InsideShape};
 use calcite_physics::{
-    Aabb, CollisionContext, FluidState, axis_step_order, blocks_intersected_between, collided_along_vector, collision_shape, outline_shape,
+    Aabb, CollisionContext, FluidState, VoxelShape, axis_step_order, blocks_intersected_between, box_shape, collided_along_vector, collision_shape, or,
+    outline_shape, resets_fall,
 };
 
 use super::Dimensions;
@@ -30,6 +31,8 @@ pub struct Intersection {
     pub fluid: bool,
     pub precise: bool,
     pub cursor: [i32; 3],
+    /// Entity.onInsideBlock (26.4): a #fall_damage_resetting block whose inside shape the entity's centre passed through.
+    pub resets_fall: bool,
 }
 
 pub struct Walker<'a> {
@@ -116,6 +119,20 @@ impl Walker<'_> {
         inside
     }
 
+    /// BlockBehaviour.getEntityInsideCollisionShape, in block space.
+    fn inside_shape(&self, state: BlockState, view: &LevelView, pos: [i32; 3]) -> VoxelShape {
+        match state.block().inside_shape() {
+            InsideShape::Block => VoxelShape::block(),
+            InsideShape::Outline => outline_shape(state, view, pos, &CollisionContext::empty()),
+            InsideShape::PowderSnow => collision_shape(state, view, pos, self.context),
+            InsideShape::Boxes => state
+                .inside_boxes()
+                .iter()
+                .map(|part| box_shape([part[0], part[1], part[2]], [part[3], part[4], part[5]]))
+                .fold(VoxelShape::empty(), |joined, part| or(&joined, &part)),
+        }
+    }
+
     fn walk(&self, (from, to): ([f64; 3], [f64; 3]), max: i32, visited: &mut Vec<[i32; 3]>, inside: &mut Vec<Intersection>) -> i32 {
         let view = LevelView { world: self.world, level: self.level };
         let at_target = self.size.area(to).deflate(f64::from(DEFLATE));
@@ -129,6 +146,7 @@ impl Walker<'_> {
         let mut loops = Vec::new();
         let level = &self.world.levels[self.level];
         let debug = level.watches_block_intersections();
+        let mut tags = None;
         blocks_intersected_between(from, to, &at_target, &mut |pos, step, cursor| {
             if step >= max {
                 return false;
@@ -164,7 +182,10 @@ impl Walker<'_> {
             if (block || fluid) && !visited.contains(&pos) {
                 visited.push(pos);
                 let precise = far || at_target.intersects(&Aabb::of_block(pos));
-                inside.push(Intersection { pos, state, step, block, fluid, precise, cursor: pos });
+                let resets_fall = block
+                    && resets_fall(state, tags.get_or_insert_with(calcite_data::tags))
+                    && self.inside_shape(state, &view, pos).clip(from, to, pos).is_some();
+                inside.push(Intersection { pos, state, step, block, fluid, precise, cursor: pos, resets_fall });
                 loops.push(cursor);
                 if debug {
                     level.note_block_intersection(pos, if fluid { BlockIntersection::InFluid } else { BlockIntersection::InBlock });

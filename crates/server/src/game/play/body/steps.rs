@@ -76,14 +76,6 @@ pub struct Stride {
     next_flap: f32,
     chime_intensity: f32,
     last_chime: i32,
-    unsettled_swim: Option<UnsettledSwim>,
-}
-
-#[derive(Clone, Copy)]
-struct UnsettledSwim {
-    next_step: f32,
-    sounds: bool,
-    position: [f64; 3],
 }
 
 impl Default for Stride {
@@ -95,7 +87,6 @@ impl Default for Stride {
             next_flap: FIRST_FLAP,
             chime_intensity: 0.0,
             last_chime: 0,
-            unsettled_swim: None,
         }
     }
 }
@@ -108,7 +99,6 @@ impl Body {
         movement: [f64; 3],
         effect: ([i32; 3], BlockState),
     ) {
-        self.stride.unsettled_swim = None;
         let emission = physique.emission(self.on_ground);
         if !emission.anything() {
             return;
@@ -158,26 +148,13 @@ impl Body {
         }
         if produced {
             self.stride.next_step = physique.next_step(self.stride.move_dist);
-        } else if self.wet(physique) {
+        } else if physique.immersion.in_water {
             self.stride.next_step = physique.next_step(self.stride.move_dist);
             if emission.sounds() {
                 self.swim_sound();
             }
             self.vibrate(SWIM, None);
-        } else {
-            self.stride.unsettled_swim = Some(UnsettledSwim { next_step: physique.next_step(self.stride.move_dist), sounds: emission.sounds(), position: self.position });
         }
-    }
-
-    pub fn settle_swim(&mut self, in_water: bool) {
-        let Some(swim) = self.stride.unsettled_swim.take().filter(|_| in_water) else {
-            return;
-        };
-        self.stride.next_step = swim.next_step;
-        if swim.sounds {
-            self.motions.push(Motion::Swam { volume: self.swim_volume(), position: swim.position });
-        }
-        self.motions.push(Motion::Vibrated { event: GameEvent::named(SWIM), position: swim.position, affected: None });
     }
 
     fn step_effects(

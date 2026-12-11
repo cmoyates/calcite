@@ -149,12 +149,15 @@ pub fn gravity(entity: &Entity) -> f64 {
 }
 
 pub fn steered_fall(entity: &mut Entity, place: &Place, context: &calcite_physics::CollisionContext, movement: [f64; 3], on_ground: bool) {
-    entity.body.check_supporting_block(place, context, on_ground, Some(movement));
-    let passenger = entity.vehicle.is_some();
-    entity.body.check_boat_fall(place, passenger, movement[1], on_ground);
-    let checked = entity.body.boat_checked_delta_y;
+    // updateFallDistanceAndCheckFallDamageForClientControlledEntity, then AbstractBoat.checkFallDamage (26.4).
+    let multiplier = entity.wetness.contact.fall_distance_multiplier();
+    entity.body.check_fall(place, context, movement, on_ground, multiplier);
+    if entity.vehicle.is_none() && on_ground {
+        entity.body.reset_fall();
+    }
+    let delta_y = entity.body.delta[1];
     if let Some(boat) = state_mut(entity) {
-        boat.last_yd = checked;
+        boat.last_yd = delta_y;
     }
 }
 

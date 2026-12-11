@@ -168,7 +168,6 @@ pub fn tick_motion(entity: &mut Entity, world: &World, level: usize, effects: &m
         let physique = physique(entity);
         let delta = entity.body.delta;
         entity.body.move_by(&place, &physique, delta);
-        super::landing::land_inert(entity, world, level, effects);
         entity.apply_block_effects(world, level, old_position, effects);
         let mut ground_friction = AIR_DRAG;
         if entity.body.on_ground {

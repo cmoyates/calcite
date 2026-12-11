@@ -192,11 +192,8 @@ impl Steer<'_> {
         if mob::is_happy_ghast(vehicle) {
             return;
         }
-        if !vehicle.in_water() {
-            vehicle.update_fluid_interaction(&self.world.levels[self.level], effects);
-        }
-        let in_water = vehicle.in_water();
-        if let Some(landing) = vehicle.body.check_fall(place, context, delta, on_ground, in_water) {
+        let multiplier = vehicle.wetness.contact.fall_distance_multiplier();
+        if let Some(landing) = vehicle.body.check_fall(place, context, delta, on_ground, multiplier) {
             match mob::state(vehicle) {
                 Some(_) => mob::land(vehicle, &landing, &mob::Place { world: self.world, level: self.level, store: None }, effects),
                 None => vehicle.body.reset_fall(),

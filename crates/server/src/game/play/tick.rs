@@ -218,7 +218,6 @@ impl PlayListener {
     fn tick_until_placed(&mut self, commands: &Outbox, shared: &mut Shared, scores: &mut Scores, reach: &mut Reach) {
         self.tick_fluids(shared, commands);
         self.burn(&mut Arena { commands, shared, scores });
-        self.damp_lava_fall();
         self.timers.tick_base(&mut self.entity_data);
         self.check_below_world(&mut Arena { commands, shared, scores });
         self.tick_placed(&mut Grounds { commands, shared, scores, obstacles: reach.obstacles }, reach.entities);

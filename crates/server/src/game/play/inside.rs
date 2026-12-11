@@ -94,7 +94,7 @@ impl PlayListener {
         let body = &self.movement.body;
         let survey = shared.world.reading_loaded(level, |world| {
             let around = surroundings(world, level, size, &context, peaceful);
-            let survey = survey(body, &around, movements, true);
+            let survey = survey(body, &around, movements, true, false);
             in_rain(body, &around);
             survey
         });
@@ -258,6 +258,14 @@ impl Insider for PlayerInsider<'_, '_, '_> {
 
     fn silent(&self) -> bool {
         self.player.entity_data.silent()
+    }
+
+    fn fall_distance_multiplier(&self) -> f32 {
+        self.player.movement.wetness.contact.fall_distance_multiplier()
+    }
+
+    fn visit_fluid_while_moving(&mut self, kind: calcite_data::FluidType) {
+        self.player.movement.wetness.contact.visit_while_moving(kind);
     }
 
     fn plays_sounds_silently(&self) -> bool {

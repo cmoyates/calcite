@@ -89,7 +89,6 @@ impl Body {
         let movement = collide(&mover, delta);
         let length = length_squared(movement);
         if length > MOVE_EPSILON || length_squared(delta) - length < MOVE_EPSILON {
-            self.reset_fall_on_clip(place, movement, &context);
             let from = self.position;
             let to = [0, 1, 2].map(|axis| from[axis] + movement[axis]);
             self.record_movement(Movement { from, to, original: Some(delta) });
@@ -108,17 +107,8 @@ impl Body {
         }
         let effect_pos = self.on_pos_below(place, EFFECT_OFFSET);
         let effect_state = place.block(effect_pos);
-        if physique.authoritative {
-            if !matches!(physique.fall, FallRule::Ignored) {
-                self.wade_while_moving(place);
-            }
-            match physique.fall {
-                FallRule::Landing => self.check_own_fall(physique, movement[Y], effect_pos),
-                FallRule::Ignored => {}
-                FallRule::Reset => self.fall_distance = 0.0,
-                FallRule::Boat { passenger } => self.check_boat_fall(place, passenger, movement[Y], self.on_ground),
-            }
-        }
+        // 26.4 counts the fall with the block effects, after the move: see update_fall.
+        self.fall_rule = physique.authoritative.then_some(physique.fall);
         Some(Moved { movement, collisions: [x_collision, z_collision], moved_vertically, effect: (effect_pos, effect_state) })
     }
 
@@ -133,35 +123,39 @@ impl Body {
         self.delta = [self.delta[X] * factor, self.delta[Y] * 1.0, self.delta[Z] * factor];
     }
 
-    fn check_own_fall(&mut self, physique: &Physique, movement_y: f64, pos: [i32; 3]) {
-        let before = self.fall_distance;
-        if !self.wet(physique) && movement_y < 0.0 {
-            self.fall_distance -= f64::from(movement_y as f32);
+    /// Entity.updateFallDistanceAndCheckFallDamage (26.4), run by the block effects with the movement this tick.
+    /// Fluids now scale the fall (water ends it, lava halves it) instead of the move skipping it.
+    pub fn update_fall(&mut self, movement_y: f64, multiplier: f32, pos: [i32; 3]) -> Option<Landing> {
+        let rule = self.fall_rule?;
+        if movement_y < 0.0 {
+            self.fall_distance -= movement_y;
         }
-        if self.on_ground {
-            let climbed = self.last_climbable.take();
-            if self.fall_distance > 0.0 {
-                self.landed = Some(Landing { before, distance: self.fall_distance, pos, climbed });
+        self.fall_distance *= f64::from(multiplier);
+        match rule {
+            FallRule::Landing => self.check_fall_damage(pos),
+            FallRule::Ignored => None,
+            FallRule::Reset => {
+                self.reset_fall();
+                None
             }
-            self.reset_fall();
+            FallRule::Boat { passenger } => {
+                self.boat_checked_delta_y = self.delta[Y];
+                if !passenger && self.on_ground {
+                    self.reset_fall();
+                }
+                None
+            }
         }
     }
 
-    pub fn check_boat_fall(&mut self, place: &Place, passenger: bool, movement_y: f64, on_ground: bool) {
-        self.boat_checked_delta_y = self.delta[Y];
-        if passenger {
-            return;
+    fn check_fall_damage(&mut self, pos: [i32; 3]) -> Option<Landing> {
+        if !self.on_ground {
+            return None;
         }
-        let [x, y, z] = self.block_position();
-        if on_ground {
-            self.reset_fall();
-        } else if !place.world.levels[place.level].fluid([x, y - 1, z]).kind().is_water() && movement_y < 0.0 {
-            self.fall_distance -= f64::from(movement_y as f32);
-        }
-    }
-
-    pub fn take_landed(&mut self) -> Option<Landing> {
-        self.landed.take()
+        let climbed = self.last_climbable.take();
+        let landing = (self.fall_distance > 0.0).then_some(Landing { distance: self.fall_distance, pos, climbed });
+        self.reset_fall();
+        landing
     }
 
     fn unstick(&mut self, delta: [f64; 3], piston: bool) -> [f64; 3] {

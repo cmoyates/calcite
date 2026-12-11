@@ -7,7 +7,7 @@ use super::game_event_on;
 use super::mob::RiderFall;
 use super::tick::Effect;
 use crate::game::fall_rules::{FallOn, HIT_GROUND, Impact, fall_on, hit_ground_state};
-use crate::game::play::body::{Footstep, Physique};
+use crate::game::play::body::{Footstep, Landing, Physique};
 use crate::game::sounds::{NEUTRAL, sound_id};
 use crate::world::World;
 
@@ -28,10 +28,7 @@ pub fn inert_physique(entity: &Entity, gravity: f64, movement_offset: f32) -> Ph
     entity.physique(gravity, movement_offset).immersed(immersion, Default::default())
 }
 
-pub fn land_inert(entity: &mut Entity, world: &World, level: usize, effects: &mut Vec<Effect>) {
-    let Some(landing) = entity.body.take_landed() else {
-        return;
-    };
+pub fn land_inert(entity: &mut Entity, (world, level): (&World, usize), landing: Landing, effects: &mut Vec<Effect>) {
     let block = world.block_state(level, landing.pos);
     if let Some(impact) = fall_on_inert(entity, block, landing.distance, effects) {
         fall_to_passengers(entity, impact, effects);

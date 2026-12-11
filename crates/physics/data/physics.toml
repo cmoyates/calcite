@@ -16,9 +16,9 @@ moving = "minecraft:moving_piston"
 short_progress = 0.25
 
 [clip]
-# ClipContext.Block.FALLDAMAGE_RESETTING: the tag of blocks that always reset fall damage, and the
-# portals that do so for players (the nether portal only while players_nether_portal_default_delay
-# is 0).
+# Entity.onInsideBlock and ServerPlayer.isFallDamageResettingPortal (26.4): the tag of blocks that reset
+# fall distance when an entity's centre passes through them, and the portals that do so for players
+# (the nether portal only while players_nether_portal_default_delay is 0).
 fall_damage_resetting = "minecraft:fall_damage_resetting"
 end_portals = ["minecraft:end_gateway", "minecraft:end_portal"]
 nether_portal = "minecraft:nether_portal"

@@ -150,7 +150,6 @@ pub fn tick(entity: &mut Entity, store: &Entities, (world, level): (&World, usiz
     let physique = physique(entity);
     let delta = entity.body.delta;
     entity.body.move_by(&place, &physique, delta);
-    crate::game::entities::landing::land_inert(entity, world, level, &mut effects);
     entity.apply_block_effects(world, level, old_position, &mut effects);
     entity.body.rotation = projectile::turned(entity.body.rotation, entity.body.delta);
     if state_mut(entity).phase == Phase::Flying && (entity.body.on_ground || entity.body.collisions()[1]) {

@@ -170,7 +170,7 @@ pub use zombie::{Hit, aim_reinforcement, charge_callee, charge_caller};
 pub use zombie_spawn::settle_conversion as settle_zombie_conversion;
 pub use zombified_piglin::aim;
 pub use despawn::{check_despawn, remove_when_far_away, requires_custom_persistence};
-pub use falling::{RiderFall, after_move, cause_fall_damage, land, smash_lift};
+pub use falling::{RiderFall, cause_fall_damage, land, smash_lift};
 pub use mannequin::apply_stack_profile as apply_mannequin_profile;
 pub use fauna::{is_cat, sitting_cat};
 pub use fauna::{Keeper, MORNING_GIFT_TABLE, apply_stack_components as apply_fauna_components, forget_and_refresh as forget_and_refresh_anger, stepping_carefully};

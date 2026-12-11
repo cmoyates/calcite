@@ -7,7 +7,8 @@ use super::super::body::{Landing, Physique, Place};
 use super::super::relative::Relatives;
 use super::{Moved, Movement, Situation, Step, Stride};
 use crate::game::translatable;
-use crate::physics::{Aabb, collides_with_anything_new, length_squared, no_collision_for, no_entity_collision};
+use crate::physics::{Aabb, Walker, collides_with_anything_new, length_squared, no_collision_for, no_entity_collision};
+use calcite_data::game_rule_ids::PLAYERS_NETHER_PORTAL_DEFAULT_DELAY;
 
 const Y: usize = 1;
 const MAX_HORIZONTAL: f64 = 3.0e7;
@@ -129,10 +130,11 @@ impl Movement {
         let step = difference(target, self.last_good);
         let moved_upwards = step[Y] > 0.0;
         let stands_on_something = self.body.vertical_collision_below;
+        self.body.move_by(place, physique, step);
+        // 26.4 resends the support blocks after the move, from where the player now is.
         if on_ground && !stands_on_something {
             self.force_send_support_blocks(situation);
         }
-        self.body.move_by(place, physique, step);
         let mut miss = difference(target, self.body.position);
         miss[Y] = 0.0;
         let spectator = situation.game_mode == SPECTATOR;
@@ -193,15 +195,36 @@ impl Movement {
         true
     }
 
+    /// ServerPlayer.updateFallDistanceAndCheckFallDamageForClientControlledEntity (26.4).
     fn check_fall(&mut self, situation: &Situation, movement: [f64; 3], on_ground: bool) -> Option<Landing> {
+        if movement[1] < 0.0 {
+            self.fall_damage_resetting_hack(situation, movement);
+        }
         if self.body.touching_unloaded_chunk(&situation.place) {
             return None;
         }
-        if !self.wetness.touching_water {
-            self.update_fluid_interaction(situation);
-        }
         let context = self.body.collision_context(&situation.physique);
-        self.body.check_fall(&situation.place, &context, movement, on_ground, self.wetness.touching_water)
+        let multiplier = self.wetness.contact.fall_distance_multiplier();
+        self.body.check_fall(&situation.place, &context, movement, on_ground, multiplier)
+    }
+
+    /// ServerPlayer.fallDamageResettingHack: the client moved the player, so the server walks the blocks it fell
+    /// through for #fall_damage_resetting blocks, portals and the fluids that scale the fall.
+    fn fall_damage_resetting_hack(&mut self, situation: &Situation, movement: [f64; 3]) {
+        let place = &situation.place;
+        let to = self.body.position;
+        let from = difference(to, movement);
+        let context = self.body.collision_context(&situation.physique);
+        let walker = Walker { world: place.world, level: place.level, size: place.size, context: &context };
+        let instant_nether_portals = place.world.rules.int(PLAYERS_NETHER_PORTAL_DEFAULT_DELAY) == 0;
+        for at in walker.intersections(&[crate::physics::Movement { from, to, original: None }]) {
+            if at.resets_fall || calcite_physics::fall_resetting_portal(at.state, instant_nether_portals) {
+                self.body.reset_fall();
+            }
+            if at.fluid {
+                self.wetness.contact.visit_while_moving(at.state.fluid_state().kind());
+            }
+        }
     }
 
     fn collides_with_anything_new(&self, place: &Place, physique: &Physique, old_area: &Aabb, target: [f64; 3]) -> bool {

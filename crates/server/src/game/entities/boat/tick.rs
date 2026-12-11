@@ -12,7 +12,7 @@ use crate::game::entities::vehicle;
 use crate::game::play::DamageSource;
 use crate::game::play::body::{Footstep, Place, view_vector};
 use crate::game::sounds::sound_id;
-use crate::physics::{Fluids, no_collision, no_entity_collision};
+use crate::physics::{Fluids, Movement, no_collision, no_entity_collision};
 use crate::world::World;
 
 pub const TIME_TO_EJECT: f32 = 60.0;
@@ -77,10 +77,15 @@ pub fn tick(entity: &mut Entity, around: &Around, effects: &mut Vec<Effect>) {
         let physique = super::physique(entity);
         let delta = entity.body.delta;
         entity.body.move_by(&Place { world, level, size }, &physique, delta);
-        state_mut(entity).expect("only boats float").last_yd = entity.body.boat_checked_delta_y;
     }
     entity.apply_block_effects(world, level, old_position, effects);
-    entity.apply_block_effects(world, level, old_position, effects);
+    // checkFallDamage keeps lastYd; a controlled boat's comes from its rider's moves instead (boat::steered_fall).
+    let checked_delta_y = entity.body.boat_checked_delta_y;
+    if !controlled && let Some(boat) = state_mut(entity) {
+        boat.last_yd = checked_delta_y;
+    }
+    let position = entity.body.position;
+    entity.apply_block_effects_along((world, level), old_position, (Movement { from: old_position, to: position, original: None }, false), effects);
     tick_bubble_column(entity, effects);
     paddle(entity, world, level, effects);
 }

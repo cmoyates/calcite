@@ -36,6 +36,18 @@ pub struct FluidContact {
     trackers: Vec<Tracker>,
     water: Current,
     lava: Current,
+    touched_while_moving: Vec<FluidType>,
+}
+
+/// Fluid.fallDistanceMultiplier (26.4): water ends a fall, lava halves it every tick.
+fn fall_distance_multiplier(kind: FluidType) -> f32 {
+    if kind.is_water() {
+        0.0
+    } else if kind.is_lava() {
+        0.5
+    } else {
+        1.0
+    }
 }
 
 fn normalize([x, y, z]: [f64; 3]) -> [f64; 3] {
@@ -84,6 +96,24 @@ impl FluidContact {
             impulse = normalize(impulse).map(|axis| axis * MIN_IMPULSE);
         }
         Some(impulse)
+    }
+
+    /// EntityFluidInteraction.visitedFluidDuringMovement: lasts until the next fluid update.
+    pub fn visit_while_moving(&mut self, kind: FluidType) {
+        if !self.touched_while_moving.contains(&kind) {
+            self.touched_while_moving.push(kind);
+        }
+    }
+
+    /// EntityFluidInteraction.getFallDistanceMultiplier.
+    pub fn fall_distance_multiplier(&self) -> f32 {
+        if self.touched_while_moving.iter().any(|&kind| fall_distance_multiplier(kind) == 0.0) {
+            return 0.0;
+        }
+        self.trackers
+            .iter()
+            .filter(|tracker| tracker.height > 0.0)
+            .fold(1.0, |multiplier: f32, tracker| multiplier.min(fall_distance_multiplier(tracker.kind)))
     }
 
     fn tracker(&mut self, kind: FluidType) -> &mut Tracker {

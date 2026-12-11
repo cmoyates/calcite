@@ -7,6 +7,7 @@ use super::entity::Entity;
 use super::falling::is_anvil;
 use super::landing::{fall_on_inert, hit_ground};
 use super::tick::Effect;
+use crate::game::play::body::Landing;
 use crate::physics::Aabb;
 use crate::world::World;
 use crate::world::interaction::value;
@@ -64,10 +65,7 @@ pub enum Crack {
     Broken,
 }
 
-pub fn land(entity: &mut Entity, (world, level): (&World, usize), state: BlockState, hurting: Option<Hurting>, effects: &mut Vec<Effect>) -> Crack {
-    let Some(landing) = entity.body.take_landed() else {
-        return Crack::Kept;
-    };
+pub fn land(entity: &mut Entity, (world, level): (&World, usize), (state, landing): (BlockState, Landing), hurting: Option<Hurting>, effects: &mut Vec<Effect>) -> Crack {
     let block = world.block_state(level, landing.pos);
     let crack = match (fall_on_inert(entity, block, landing.distance, effects), hurting) {
         (Some(impact), Some(hurting)) => cause_fall_damage(entity, state, impact.distance, &hurting, effects),

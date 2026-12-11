@@ -255,7 +255,7 @@ impl PathNavigation {
         let body = mob.path_body();
         let to = [to[0], to[1] + f64::from(body.height) * 0.5, to[2]];
         let collision = body.collision_context();
-        let context = ClipContext { from, to, block: ClipBlock::Collider, fluid, collision: &collision, instant_nether_portals: false };
+        let context = ClipContext { from, to, block: ClipBlock::Collider, fluid, collision: &collision};
         clip(&LevelBlocks(level), &context).miss
     }
 

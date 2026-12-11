@@ -12,7 +12,6 @@ const SPLASH_EVENT: &str = "minecraft:splash";
 const HIGH_SPEED_SPLASH: &str = "minecraft:entity.player.splash.high_speed";
 const HIGH_SPEED: f32 = 0.25;
 const PITCH_SPREAD: f32 = 0.4;
-const LAVA_FALL_DAMPING: f64 = 0.5;
 
 impl PlayListener {
     pub fn is_swimming(&self) -> bool {
@@ -57,12 +56,6 @@ impl PlayListener {
         self.situated(shared, commands, |movement, situation| movement.update_fluid_interaction(situation));
         self.play_splash(shared);
         self.update_swimming(shared);
-    }
-
-    pub(super) fn damp_lava_fall(&mut self) {
-        if self.in_lava() {
-            self.movement.body.fall_distance *= LAVA_FALL_DAMPING;
-        }
     }
 
     pub(super) fn play_splash(&mut self, shared: &Shared) {

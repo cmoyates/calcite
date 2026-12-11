@@ -249,7 +249,7 @@ pub fn hit_block(entity: &mut Entity, block_hit: &BlockHitResult, level: &Level,
 fn effects_along<A: Airspace>(entity: &mut Entity, airspace: &A, from: [f64; 3], effects: &mut Vec<Effect>) {
     if let Some((world, level)) = airspace.world() {
         let movement = Movement { from, to: entity.body.position, original: None };
-        entity.apply_block_effects_along((world, level), from, movement, effects);
+        entity.apply_block_effects_along((world, level), from, (movement, true), effects);
     }
 }
 

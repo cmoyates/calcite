@@ -26,18 +26,6 @@ pub struct RiderFall {
     pub impact: Impact,
 }
 
-pub fn after_move(entity: &mut Entity, place: &Place, effects: &mut Vec<Effect>) {
-    let landed = entity.body.take_landed();
-    entity.finish_wading(&place.world.levels[place.level], effects);
-    let in_water = entity.in_water();
-    entity.body.settle_swim(in_water);
-    if let Some(landing) = landed
-        && !entity.in_water()
-    {
-        land(entity, &landing, place, effects);
-    }
-}
-
 pub fn land(entity: &mut Entity, landing: &Landing, place: &Place, effects: &mut Vec<Effect>) {
     let later = entity.body.swap_last_climbable(landing.climbed);
     fall_on_landing(entity, landing, place, effects);
@@ -47,11 +35,11 @@ pub fn land(entity: &mut Entity, landing: &Landing, place: &Place, effects: &mut
 fn fall_on_landing(entity: &mut Entity, landing: &Landing, place: &Place, effects: &mut Vec<Effect>) {
     let block = place.world.block_state(place.level, landing.pos);
     let safe = mob_mut(&mut entity.behavior).living.attributes.value(SAFE_FALL_DISTANCE);
-    if landing.before > 0.0 {
+    if landing.distance > 0.0 {
         effects.push(Effect::ChangedBlock);
     }
-    if landing.before > 0.0
-        && let Some(particles) = fall_particles(landing.before, safe, block, landing.pos, entity.body.position)
+    if landing.distance > 0.0
+        && let Some(particles) = fall_particles(landing.distance, safe, block, landing.pos, entity.body.position)
     {
         effects.push(Effect::Nearby(particles.packet, particles.position));
     }

@@ -109,6 +109,10 @@ impl Proto {
             return;
         }
         let status = self.retrogen.as_ref().map_or(status, |retrogen| retrogen.next_status(status));
+        // ChunkStatusTasks.generateFeatures drops the noise biomes, even when the features step has nothing to place.
+        if status >= ChunkStatus::Features && self.status < ChunkStatus::Features {
+            self.chunk.drop_noise_biomes();
+        }
         self.status = status;
         self.unsaved = true;
         if self.retrogen.as_ref().is_some_and(|retrogen| status >= retrogen.target) {

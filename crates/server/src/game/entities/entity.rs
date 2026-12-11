@@ -350,7 +350,6 @@ impl Entity {
         if burning.is_some() {
             self.fire_ticks -= 1;
         }
-        self.damp_lava_fall();
         let min_y = place.dimension_type.min_y;
         if self.body.position[1] < f64::from(min_y - BELOW_WORLD) {
             below_world(self);

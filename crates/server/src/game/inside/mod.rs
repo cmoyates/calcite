@@ -5,11 +5,12 @@ mod outcomes;
 
 use calcite_data::BlockState;
 use calcite_data::damage_type_ids::{IN_FIRE, LAVA};
+use calcite_data::game_rule_ids::PLAYERS_NETHER_PORTAL_DEFAULT_DELAY;
 use calcite_physics::CollisionContext;
 
 use self::collector::{Action, Collector, Deferred, InsideEffect};
 use crate::game::play::{DamageSource, EffectInstance};
-use crate::game::play::body::{Body, Footstep, Place};
+use crate::game::play::body::{Body, Footstep, Landing, Place};
 use crate::physics::{Intersection, Movement, Walker};
 use crate::world::World;
 use crate::world::game_events::Source;
@@ -78,6 +79,11 @@ pub trait Insider {
     fn invulnerable_to(&self, source: &DamageSource) -> bool;
     fn add_effect(&mut self, effect: EffectInstance);
     fn silent(&self) -> bool;
+    /// EntityFluidInteraction.getFallDistanceMultiplier for the fluids from the last fluid update and this walk.
+    fn fall_distance_multiplier(&self) -> f32;
+    fn visit_fluid_while_moving(&mut self, kind: calcite_data::FluidType);
+    /// checkFallDamage's fallOn, for a landing the block effects found.
+    fn land(&mut self, _around: &Surroundings, _landing: Landing) {}
 
     fn plays_sounds_silently(&self) -> bool {
         self.silent()
@@ -175,22 +181,29 @@ pub struct Surroundings<'a> {
 pub struct Survey {
     stepped_on: Option<([i32; 3], BlockState)>,
     intersections: Vec<Intersection>,
+    /// The height moved and getOnPosLegacy, when these effects count the fall.
+    fall: Option<(f64, [i32; 3])>,
 }
 
-pub fn survey(body: &Body, around: &Surroundings, movements: &[Movement], every_block: bool) -> Survey {
+pub fn survey(body: &Body, around: &Surroundings, movements: &[Movement], every_block: bool, accumulate_fall: bool) -> Survey {
+    let fall = accumulate_fall.then(|| {
+        let movement_y = movements.iter().map(|movement| movement.to[1] - movement.from[1]).sum();
+        (movement_y, body.on_pos_below(&around.place, LEGACY_OFFSET))
+    });
     let stepped_on = body.on_ground.then(|| {
         let pos = body.on_pos_below(&around.place, LEGACY_OFFSET);
         (pos, around.world.block_state(around.level, pos))
     });
     let walker = Walker { world: around.world, level: around.level, size: around.place.size, context: around.context };
+    // A quiet chunk has no inside effects, but a falling entity still needs the walk for #fall_damage_resetting blocks.
     let intersections = match walker.quiet_chunk(movements) {
-        Some(chunk) if !every_block => {
+        Some(chunk) if !every_block && body.fall_distance == 0.0 => {
             around.world.levels[around.level].touch_chunk(chunk);
             Vec::new()
         }
         _ => walker.intersections(movements),
     };
-    Survey { stepped_on, intersections }
+    Survey { stepped_on, intersections, fall }
 }
 
 pub fn apply_block_effects(insider: &mut impl Insider, around: &Surroundings, survey: Survey) {
@@ -213,6 +226,12 @@ pub fn apply_block_effects(insider: &mut impl Insider, around: &Surroundings, su
         }
         apply(insider, around, action);
     }
+    if let Some((movement_y, pos)) = survey.fall {
+        let multiplier = insider.fall_distance_multiplier();
+        if let Some(landing) = insider.body_mut().update_fall(movement_y, multiplier, pos) {
+            insider.land(around, landing);
+        }
+    }
     if in_rain(insider.body(), around) {
         clear_fire(insider);
     }
@@ -234,12 +253,11 @@ fn inside(insider: &mut impl Insider, around: &Surroundings, at: &Intersection, 
     if at.block {
         collector.advance_step(at.step);
         blocks::entity_inside(insider, around, at, collector);
-        if insider.reports_entered(at.state) {
-            insider.outcome(Outcome::EnteredBlock(at.state));
-        }
+        on_inside_block(insider, around, at);
     }
     if at.fluid {
         collector.advance_step(at.step);
+        insider.visit_fluid_while_moving(at.state.fluid_state().kind());
         let fluid = calcite_physics::FluidState::of(at.state);
         if fluid.is_lava() {
             collector.apply(InsideEffect::ClearFreeze);
@@ -247,6 +265,22 @@ fn inside(insider: &mut impl Insider, around: &Surroundings, at: &Intersection, 
             collector.run_after(InsideEffect::LavaIgnite, Deferred::LavaHurt);
         } else if fluid.is_water() {
             collector.apply(InsideEffect::Extinguish);
+        }
+    }
+}
+
+/// Entity.onInsideBlock and ServerPlayer.onInsideBlock (26.4).
+fn on_inside_block(insider: &mut impl Insider, around: &Surroundings, at: &Intersection) {
+    if at.resets_fall {
+        insider.body_mut().reset_fall();
+    }
+    if insider.reports_entered(at.state) {
+        insider.outcome(Outcome::EnteredBlock(at.state));
+    }
+    if insider.player() {
+        let instant_nether_portals = around.world.rules.int(PLAYERS_NETHER_PORTAL_DEFAULT_DELAY) == 0;
+        if calcite_physics::fall_resetting_portal(at.state, instant_nether_portals) {
+            insider.body_mut().reset_fall();
         }
     }
 }

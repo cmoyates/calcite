@@ -18,7 +18,7 @@ pub use dismount::dismount_location;
 pub use kinds::{Fuse, add_fuel, fuse_on_destroy, ignite_by_arrow, ignites_tnt};
 pub use push::{Cart, Change, cart_shove};
 pub use new_rails::MinecartStep;
-pub use tick::{CartAround, Resume, finish_tick, land, resume, tick};
+pub use tick::{CartAround, Resume, count_fall, finish_tick, land, resume, tick};
 
 use super::data::SynchedData;
 use super::entity::{Behavior, Entity};

@@ -9,7 +9,6 @@ use crate::physics::{Aabb, Dimensions};
 use crate::world::Level;
 use crate::world::fluids::FluidContact;
 
-const LAVA_FALL_DAMPING: f64 = 0.5;
 const SPLASH_SOUND: &str = "minecraft:entity.generic.splash";
 const SPLASH_VOLUME: f32 = 0.2;
 const CONTROLLED_SPLASH_VOLUME: f32 = 0.9;
@@ -108,28 +107,6 @@ impl Entity {
         self.data.set_flag(SWIMMING_FLAG, swimming);
     }
 
-    pub fn start_wading(&mut self) {
-        if !matches!(self.behavior, Behavior::Mob(_)) || super::mob::shulker_box(self).is_some() {
-            return;
-        }
-        let pushing = if self.pushed_by_fluid() { Pushing::Entity } else { Pushing::None };
-        let wading = Wading { cover: self.wetness.vehicle_cover, pushing, first_tick: self.first_tick, in_water: self.wetness.touching_water };
-        self.body.start_wading(wading);
-    }
-
-    pub fn finish_wading(&mut self, place: &Level, effects: &mut Vec<Effect>) {
-        match self.body.finish_wading() {
-            Some(Some(waded)) => {
-                if let Some(delta) = self.wetness.settle(waded) {
-                    self.splash(delta, effects);
-                }
-            }
-            Some(None) => {}
-            None if !self.in_water() => self.update_fluid_interaction(place, effects),
-            None => {}
-        }
-    }
-
     pub fn update_fluid_interaction(&mut self, place: &Level, effects: &mut Vec<Effect>) {
         let size = self.size();
         let pushing = if self.pushed_by_fluid() { Pushing::Entity } else { Pushing::None };
@@ -143,12 +120,6 @@ impl Entity {
         match self.behavior {
             Behavior::Arrow(_) => !super::arrow::in_ground(&self.data),
             _ => super::mob::pushed_by_fluid(self),
-        }
-    }
-
-    pub fn damp_lava_fall(&mut self) {
-        if self.in_lava() {
-            self.body.fall_distance *= LAVA_FALL_DAMPING;
         }
     }
 

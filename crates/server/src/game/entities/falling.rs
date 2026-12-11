@@ -14,7 +14,7 @@ use super::tick::Effect;
 use super::vibrations::vibration_source;
 use super::falling_land::{Crack, Hurting, land};
 use crate::world::game_events::Context;
-use crate::game::play::body::Place;
+use crate::game::play::body::{Landing, Place};
 use crate::game::play::pack_block_position;
 use crate::physics::length_squared;
 use crate::world::clip::ClipFluid;
@@ -158,7 +158,6 @@ pub fn tick(entity: &mut Entity, world: &mut World, level: usize, entity_drops: 
     let physique = physique(entity);
     let delta = entity.body.delta;
     entity.body.move_by(&Place { world, level, size }, &physique, delta);
-    land_falling(entity, world, level, &mut effects);
     entity.apply_block_effects(world, level, old_position, &mut effects);
     let crossed = entity.handle_portal(world, level, &mut effects);
     let duplicated = crossed.is_some_and(|to| [level, to].iter().any(|&end| world.levels[end].name == END));
@@ -181,11 +180,11 @@ fn stuck_in_water(entity: &Entity, place: &Level, old_position: [f64; 3]) -> Opt
     if !hit.miss && place.block(hit.pos).fluid().is_water() { Some(hit.pos) } else { stuck }
 }
 
-pub(super) fn land_falling(entity: &mut Entity, world: &World, level: usize, effects: &mut Vec<Effect>) {
+pub(super) fn land_falling(entity: &mut Entity, (world, level): (&World, usize), landing: Landing, effects: &mut Vec<Effect>) {
     let falling = state(entity);
     let hurting = falling.hurt_entities.then_some(Hurting { per_distance: falling.fall_damage_per_distance, max: falling.fall_damage_max });
     let current = falling.state;
-    match land(entity, (world, level), current, hurting, effects) {
+    match land(entity, (world, level), (current, landing), hurting, effects) {
         Crack::Kept => {}
         Crack::Into(next) => state(entity).state = next,
         Crack::Broken => state(entity).cancel_drop = true,

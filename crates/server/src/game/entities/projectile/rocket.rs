@@ -195,7 +195,6 @@ pub fn tick<A: Airspace<Target = Member>>(
         let hit = flight::hit_on_move(airspace, (position, movement), &entity.bounding_box(), flight::margin(entity.tick_count), &context, can_hit);
         let physique = crate::game::entities::landing::inert_physique(entity, 0.0, MOVEMENT_OFFSET).emitting_all();
         entity.body.move_by(&Place { world, level, size: entity.size() }, &physique, movement);
-        crate::game::entities::landing::land_inert(entity, world, level, effects);
         effects.extend(crate::game::entities::tick::motion_effects(entity));
         entity.apply_block_effects(world, level, position, effects);
         entity.body.delta = movement;

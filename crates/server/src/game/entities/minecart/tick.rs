@@ -11,13 +11,14 @@ use crate::game::entities::tick::Effect;
 use crate::game::entities::vehicle;
 use crate::game::entities::landing::{fall_on_inert, fall_to_passengers, hit_ground};
 use crate::game::play::DamageSource;
-use crate::game::play::body::{Footstep, Place};
+use crate::game::play::body::{Footstep, Landing, Place};
 use crate::game::sounds::sound_id;
 use crate::world::World;
 use crate::world::rails::is_rail;
 use crate::world::redstone::container_signal;
 
 const ACTIVATOR_RAIL: &str = "minecraft:activator_rail";
+const LEGACY_OFFSET: f32 = 0.2;
 const POWERED: &str = "powered";
 const WATER_SPEED: f64 = 0.2;
 const LAND_SPEED: f64 = 0.4;
@@ -170,20 +171,28 @@ pub(super) fn move_cart(entity: &mut Entity, around: &CartAround, delta: [f64; 3
     let place = Place { world: around.world, level: around.level, size: entity.size() };
     let jump_threshold = entity.fluid_jump_threshold();
     let physique = physique(entity).immersed(entity.wetness.immersion(entity.first_tick, jump_threshold), Default::default());
+    let start_y = entity.body.position[1];
     let moved = entity.body.move_to_landing(&place, &physique, delta);
-    land(entity, (around.world, around.level), around.tnt_explodes, effects);
     if let Some(moved) = moved.filter(|_| !entity.removed) {
         entity.body.finish_move(&place, &physique, moved);
     }
     if point_effects {
         entity.apply_point_block_effects(around.world, around.level, effects);
+        count_fall(entity, (around.world, around.level), entity.body.position[1] - start_y, effects);
     }
 }
 
-pub fn land(entity: &mut Entity, (world, level): (&World, usize), tnt_explodes: bool, effects: &mut Vec<Effect>) {
-    let Some(landing) = entity.body.take_landed() else {
-        return;
-    };
+/// AbstractMinecart.move (26.4): the old movement counts its own fall after the point effects.
+pub fn count_fall(entity: &mut Entity, (world, level): (&World, usize), movement_y: f64, effects: &mut Vec<Effect>) {
+    let place = Place { world, level, size: entity.size() };
+    let pos = entity.body.on_pos_below(&place, LEGACY_OFFSET);
+    let multiplier = entity.wetness.contact.fall_distance_multiplier();
+    if let Some(landing) = entity.body.update_fall(movement_y, multiplier, pos) {
+        land(entity, (world, level), (world.rules.boolean(TNT_EXPLODES), landing), effects);
+    }
+}
+
+pub fn land(entity: &mut Entity, (world, level): (&World, usize), (tnt_explodes, landing): (bool, Landing), effects: &mut Vec<Effect>) {
     let block = world.block_state(level, landing.pos);
     if let Some(impact) = fall_on_inert(entity, block, landing.distance, effects) {
         fall_blast(entity, impact.distance, tnt_explodes, effects);

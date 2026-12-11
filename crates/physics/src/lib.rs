@@ -3,6 +3,7 @@ mod blocks;
 mod clip;
 mod collide;
 mod collisions;
+mod fall_reset;
 mod context;
 mod fluid;
 mod getter;
@@ -24,6 +25,7 @@ pub use clip::{ClipBlock, ClipContext, ClipFluid, clip, clip_with_interaction_ov
 pub use collide::{BorderShape, Mover, collide, collide_with_shapes};
 pub use collisions::{BlockCollisions, find_supporting_block, no_block_collision};
 pub use context::{CollidingEntity, CollisionContext, EntityContext, strider_liquid_shape};
+pub use fall_reset::{fall_resetting_portal, resets_fall};
 pub use fluid::{FluidState, fluid_shape};
 pub use getter::{BlockEntityShape, BlockGetter, CollisionGetter, MovingPiston, SectionShapes};
 pub use hit::{BlockHitResult, EntityHitResult, HitResult};

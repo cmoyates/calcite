@@ -530,7 +530,6 @@ fn act_step(entity: &mut Entity, crowd: &Crowd, (players, keepers, strays): (&[P
         }
         Some(_) => {}
         None if travels => {
-            entity.start_wading();
             let climbed_off = entity.body.glide_ends_climbing(&place, &physique);
             let input = super::equine::camel_travel_input(entity, world.levels[level].game_time(), input);
             if !super::golem::shulker_travel(entity)
@@ -549,7 +548,6 @@ fn act_step(entity: &mut Entity, crowd: &Crowd, (players, keepers, strays): (&[P
             if climbed_off {
                 super::gliding::set_gliding(&mut entity.data, false);
             }
-            super::falling::after_move(entity, &HurtPlace { world, level, store: Some(crowd.store) }, effects);
             super::gliding::hit_wall(entity, &HurtPlace { world, level, store: Some(crowd.store) }, effects);
             effects.extend(motion_effects(entity));
         }

@@ -65,7 +65,6 @@ pub enum Motion {
 
 #[derive(Clone)]
 pub struct Landing {
-    pub before: f64,
     pub distance: f64,
     pub pos: [i32; 3],
     pub climbed: Option<[i32; 3]>,
@@ -92,12 +91,10 @@ pub struct Body {
     pub fall_distance: f64,
     pub colliders: Vec<Aabb>,
     support: Option<[i32; 3]>,
-    waded: Option<Waded>,
-    wading: Option<Wading>,
+    fall_rule: Option<physique::FallRule>,
     motions: Vec<Motion>,
     movements: Vec<Movement>,
     final_movements: Vec<Movement>,
-    landed: Option<Landing>,
     stride: Stride,
     wall_impact: Option<f32>,
     pub boat_checked_delta_y: f64,
@@ -132,7 +129,6 @@ impl Body {
             movements: Vec::new(),
             final_movements: Vec::new(),
             stuck: [0.0; 3],
-            landed: None,
             stride: Stride::default(),
             delta: motion,
             on_ground: saved.and_then(|saved| saved.on_ground).unwrap_or(false),
@@ -152,8 +148,7 @@ impl Body {
             colliders: Vec::new(),
             piston: piston::PistonDeltas::default(),
             last_climbable: Cell::new(None),
-            wading: None,
-            waded: None,
+            fall_rule: None,
         }
     }
 
@@ -166,7 +161,6 @@ impl Body {
             movements: Vec::new(),
             final_movements: Vec::new(),
             stuck: [0.0; 3],
-            landed: None,
             stride: Stride::default(),
             delta,
             on_ground: false,
@@ -186,8 +180,7 @@ impl Body {
             colliders: Vec::new(),
             piston: piston::PistonDeltas::default(),
             last_climbable: Cell::new(None),
-            wading: None,
-            waded: None,
+            fall_rule: None,
         }
     }
 
@@ -363,17 +356,18 @@ impl Body {
         !place.world.levels[place.level].has_columns_at(low, high)
     }
 
-    pub fn check_fall(&mut self, place: &Place, context: &CollisionContext, movement: [f64; 3], on_ground: bool, in_water: bool) -> Option<Landing> {
+    /// Entity.updateFallDistanceAndCheckFallDamageForClientControlledEntity (26.4): the fall counts in doubles and the
+    /// fluids the entity was in scale it. A landing comes back for the caller's checkFallDamage, even with no fall.
+    pub fn check_fall(&mut self, place: &Place, context: &CollisionContext, movement: [f64; 3], on_ground: bool, fall_multiplier: f32) -> Option<Landing> {
         self.check_supporting_block(place, context, on_ground, Some(movement));
-        let before = self.fall_distance;
-        if movement[Y] < 0.0 && !in_water {
-            self.fall_distance -= f64::from(movement[Y] as f32);
+        if movement[Y] < 0.0 {
+            self.fall_distance -= movement[Y];
         }
+        self.fall_distance *= f64::from(fall_multiplier);
         if !on_ground {
             return None;
         }
         Some(Landing {
-            before,
             distance: self.fall_distance,
             pos: self.on_pos_below(place, LANDING_OFFSET),
             climbed: self.last_climbable.take(),
