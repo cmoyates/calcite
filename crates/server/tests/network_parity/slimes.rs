@@ -203,6 +203,7 @@ const SOAKED: &[&str] = &[
 ];
 const QUENCH: &[&str] = &["fill 8 -60 -2 12 -60 2 minecraft:air", "data merge entity @e[tag=kindled,limit=1] {Size:0}", "kill @e[type=magma_cube]"];
 const DYING_TICKS: u64 = 35;
+const SETTLE_FLUID_TICKS: u64 = 2;
 const FORGE_GONE: &[&str] = &["tick unfreeze"];
 
 pub fn compare(vanilla: SocketAddr, ours: SocketAddr) -> Vec<String> {
@@ -315,5 +316,8 @@ fn forge(session: &mut Session) {
     commands::run(session, SOAKED);
     commands::run(session, QUENCH);
     step_ticks_in_phase(session, summoned, DYING_TICKS);
+    // Fluid ticks left due by the quench fire inside a stepped tick, not after the unfreeze where the chunk save may
+    // land first (vanilla saved them pending or not depending on wall-clock timing).
+    step_ticks_in_phase(session, summoned, SETTLE_FLUID_TICKS);
     commands::run(session, FORGE_GONE);
 }
