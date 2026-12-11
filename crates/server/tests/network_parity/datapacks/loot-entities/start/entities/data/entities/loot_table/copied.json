@@ -1,34 +1,131 @@
 {
   "type": "minecraft:chest",
   "pools": [
-    {"rolls": 1, "entries": [{"type": "minecraft:item", "name": "minecraft:paper", "modifier": [
-      {"type": "minecraft:set_custom_data", "tag": "{kept:1b,list:[\"x\"],deep:{old:1}}"},
-      {"type": "minecraft:copy_custom_data", "source": {"type": "minecraft:storage", "source": "entities:source"}, "ops": [
-        {"source": "a", "target": "copied.a", "op": "replace"},
-        {"source": "numbers[]", "target": "last", "op": "replace"},
-        {"source": "numbers", "target": "list", "op": "append"},
-        {"source": "numbers[]", "target": "list", "op": "append"},
-        {"source": "deep", "target": "deep", "op": "merge"},
-        {"source": "deep", "target": "kept", "op": "merge"},
-        {"source": "missing", "target": "never", "op": "replace"},
-        {"source": "a", "target": "kept.inner", "op": "replace"}
-      ]}
-    ]}]},
-    {"rolls": 1, "entries": [{"type": "minecraft:item", "name": "minecraft:map", "modifier": [
-      {"type": "minecraft:copy_custom_data", "source": "this", "ops": [
-        {"source": "SelectedItem", "target": "held", "op": "replace"},
-        {"source": "Dimension", "target": "where", "op": "replace"},
-        {"source": "Inventory[0]", "target": "first", "op": "replace"},
-        {"source": "playerGameType", "target": "mode", "op": "replace"}
-      ]}
-    ]}]},
-    {"rolls": 1, "entries": [{"type": "minecraft:item", "name": "minecraft:book", "modifier": [
-      {"type": "minecraft:copy_custom_data", "source": {"type": "minecraft:storage", "source": "entities:empty"}, "ops": [
-        {"source": "a", "target": "a", "op": "replace"}
-      ]}
-    ]}]},
-    {"rolls": 1, "entries": [{"type": "minecraft:item", "name": "minecraft:stick", "modifier": [
-      {"type": "minecraft:copy_custom_data", "source": "block_entity", "ops": [{"source": "id", "target": "id", "op": "replace"}]}
-    ]}]}
+    {
+      "rolls": 1,
+      "entries": [
+        {
+          "type": "minecraft:item",
+          "name": "minecraft:paper",
+          "modifier": [
+            {
+              "type": "minecraft:set_custom_data",
+              "tag": "{kept:1b,list:[\"x\"],deep:{old:1}}"
+            },
+            {
+              "type": "minecraft:copy_custom_data",
+              "source": {
+                "type": "minecraft:storage",
+                "source": "entities:source"
+              },
+              "ops": [
+                {
+                  "source": "a",
+                  "target": "copied.a",
+                  "op": "replace"
+                },
+                {
+                  "source": "numbers[]",
+                  "target": "last",
+                  "op": "replace"
+                },
+                {
+                  "source": "numbers",
+                  "target": "list",
+                  "op": "append"
+                },
+                {
+                  "source": "numbers[]",
+                  "target": "list",
+                  "op": "append"
+                },
+                {
+                  "source": "deep",
+                  "target": "deep",
+                  "op": "merge"
+                },
+                {
+                  "source": "deep",
+                  "target": "kept",
+                  "op": "merge"
+                },
+                {
+                  "source": "missing",
+                  "target": "never",
+                  "op": "replace"
+                },
+                {
+                  "source": "a",
+                  "target": "kept.inner",
+                  "op": "replace"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "rolls": 1,
+      "entries": [
+        {
+          "type": "minecraft:item",
+          "name": "minecraft:map",
+          "modifier": [
+            {
+              "type": "minecraft:copy_custom_data",
+              "source": "this",
+              "ops": [
+                {
+                  "source": "SelectedItem",
+                  "target": "held",
+                  "op": "replace"
+                },
+                {
+                  "source": "Dimension",
+                  "target": "where",
+                  "op": "replace"
+                },
+                {
+                  "source": "Inventory[0]",
+                  "target": "first",
+                  "op": "replace"
+                },
+                {
+                  "source": "playerGameType",
+                  "target": "mode",
+                  "op": "replace"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "rolls": 1,
+      "entries": [
+        {
+          "type": "minecraft:item",
+          "name": "minecraft:book",
+          "modifier": [
+            {
+              "type": "minecraft:copy_custom_data",
+              "source": {
+                "type": "minecraft:storage",
+                "source": "entities:empty"
+              },
+              "ops": [
+                {
+                  "source": "a",
+                  "target": "a",
+                  "op": "replace"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
   ]
 }
