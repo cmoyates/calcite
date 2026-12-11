@@ -2,7 +2,7 @@ use std::net::SocketAddr;
 use std::time::Duration;
 
 use calcite_data::Direction;
-use calcite_protocol::play::{self, ItemAction};
+use calcite_protocol::play::{self, ItemAction, MovePlayer};
 
 use super::combat::command;
 use super::interaction::{MAIN_HAND, Sequence, select, single};
@@ -57,6 +57,10 @@ pub fn compare(vanilla: SocketAddr, ours: SocketAddr) -> Vec<String> {
     compare_parties((vanilla, None), (ours, None), GROUP, tinker)
 }
 
+fn face(rotation: [f32; 2]) -> Vec<u8> {
+    play::move_player(&MovePlayer { position: None, rotation: Some(rotation), on_ground: true, horizontal_collision: false })
+}
+
 fn tinker(party: &mut Party<'_>) {
     let scribe = Sequence::default();
     party.join(OPERATOR);
@@ -68,9 +72,14 @@ fn tinker(party: &mut Party<'_>) {
         command(party, OPERATOR, &[gift]);
     }
     command(party, OPERATOR, &[PERCH]);
+    // Facing first: a head turn sent with the spyglass use would race its advancement by the player's tracker
+    // interval, whose phase follows the join tick.
+    party.step(SCRIBE, "faces the parrot", &[face(FACING)]);
     party.step(SCRIBE, "looks through the spyglass", &[scribe.use_item(MAIN_HAND, FACING)]);
     party.step(SCRIBE, "lowers the spyglass", &[single(ItemAction::ReleaseUseItem)]);
-    command(party, OPERATOR, &["kill @e[type=parrot]"]);
+    // The parrot's death animation (20 ticks) must end inside this step: otherwise its removal races the 10-tick
+    // bell horn below by about a tick, and vanilla itself sends either order.
+    party.step_for(OPERATOR, "/kill @e[type=parrot]", &[play::chat_command("kill @e[type=parrot]")], SHORT_TOOT);
     party.step_for(SCRIBE, "toots the bell horn", &[select(1), scribe.use_item(MAIN_HAND, FACING)], SHORT_TOOT);
     party.step(SCRIBE, "blows the sing horn", &[select(2), scribe.use_item(MAIN_HAND, FACING)]);
     party.step(SCRIBE, "stops blowing", &[single(ItemAction::ReleaseUseItem)]);
