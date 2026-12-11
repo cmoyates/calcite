@@ -138,7 +138,7 @@ impl Entity {
             uuid_key: UuidKey::of(uuid),
             uuid_text: uuid_to_string(uuid).into_boxed_str(),
             kind,
-            body: Body::spawned([0.0; 3], [0.0; 2], [0.0; 3]),
+            body: Body::entity(),
             data,
             tick_count: 0,
             removed: false,

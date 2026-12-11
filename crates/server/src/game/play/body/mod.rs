@@ -108,6 +108,12 @@ impl Body {
         self.fall_reset = true;
     }
 
+    /// A server-side entity body: 26.4 counts its fall with the block effects even when it never moves through
+    /// `move` (arrows and other projectiles that set their position), until a move picks its own rule.
+    pub fn entity() -> Body {
+        Body { fall_rule: Some(physique::FallRule::Landing), ..Body::spawned([0.0; 3], [0.0; 2], [0.0; 3]) }
+    }
+
     pub fn take_fall_reset(&mut self) -> bool {
         std::mem::take(&mut self.fall_reset)
     }
