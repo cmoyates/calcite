@@ -26,9 +26,23 @@ fn upgrade_text(ty: Ty, text: &str, drop_version: bool) -> Option<String> {
     if drop_version {
         root.remove("DataVersion");
     }
+    let original = Tag::Compound(root.clone());
     let mut tag = Tag::Compound(root);
     let _ = run(ty, &mut tag, from, CURRENT);
+    // Vanilla fixes the JsonOps dynamic in place: JSON no fix touched keeps its member order and nulls,
+    // which the NBT round trip would sort and turn into empty objects.
+    if !drop_version && without_version(&tag) == without_version(&original) {
+        return None;
+    }
     Some(stable_json(&tag_to_json(&tag)))
+}
+
+fn without_version(tag: &Tag) -> Tag {
+    let mut tag = tag.clone();
+    if let Tag::Compound(root) = &mut tag {
+        root.remove("DataVersion");
+    }
+    tag
 }
 
 fn json_to_tag(json: &JsonElement) -> Tag {

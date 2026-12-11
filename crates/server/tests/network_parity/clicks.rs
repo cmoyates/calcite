@@ -286,11 +286,13 @@ const PACKET_ERROR_KICK: &str = "210a0800097472616e736c6174650016646973636f6e6e6
 
 /// Waits for the kick a packet error ends the connection with: it can land after the click's step window.
 fn await_packet_error_kick(session: &mut Session) {
-    session.awaiting("is kicked for the packet error", &[], |entry| entry.starts_with(PACKET_ERROR_KICK), STEP);
+    session.await_in_step("is kicked for the packet error", |entry| entry.starts_with(PACKET_ERROR_KICK), STEP);
 }
 
 fn clicking_again(session: &mut Session) {
     session.transcript.confirm_teleports = true;
+    // The kick that ended the last scene dropped the cursor stack with a random throw.
+    session.transcript.scattered_drops = true;
     run(session, &["item replace entity @s hotbar.8 with apple 3"]);
     // The drag over a negative slot indexes the slot list too: a packet error that ends this scene as well.
     clicks(session, DRAGGED_PAST_THE_START);
@@ -299,6 +301,8 @@ fn clicking_again(session: &mut Session) {
 
 fn clicking_after_drag(session: &mut Session) {
     session.transcript.confirm_teleports = true;
+    // The kick that ended the last scene dropped the cursor stack with a random throw.
+    session.transcript.scattered_drops = true;
     run(session, &["item replace entity @s hotbar.7 with bread 2"]);
     clicks(session, DRAG_ENDED);
     session.step("close inventory", &[play::container_close(INVENTORY)], STEP);

@@ -316,6 +316,14 @@ impl Session {
         }
     }
 
+    /// Waits for a packet within the current step, without marking a new step in the transcript.
+    pub fn await_in_step(&mut self, label: &str, awaited: Awaited, quiet: Duration) {
+        if self.open {
+            let quiet = self.scaled(quiet);
+            self.receive_in(label, &Window::new(quiet, quiet, 1), Some(awaited));
+        }
+    }
+
     fn exchange(&mut self, label: &str, packets: &[Vec<u8>], first: Duration, quiet: Duration) {
         self.mark(label);
         if self.send_now(packets) {

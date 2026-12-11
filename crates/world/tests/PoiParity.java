@@ -1,4 +1,5 @@
 import java.io.PrintStream;
+import java.lang.reflect.Field;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -12,6 +13,7 @@ import net.minecraft.core.SectionPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.Bootstrap;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.RandomSource;
 import net.minecraft.util.datafix.DataFixers;
 import net.minecraft.world.entity.ai.village.poi.PoiManager;
@@ -21,6 +23,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelHeightAccessor;
 import net.minecraft.world.level.chunk.storage.ChunkIOErrorReporter;
 import net.minecraft.world.level.chunk.storage.RegionStorageInfo;
+import net.minecraft.world.level.chunk.storage.SectionStorage;
 
 public class PoiParity {
     static final PrintStream OUT = System.out;
@@ -72,15 +75,35 @@ public class PoiParity {
                 OUT.println("save failure " + pos);
             }
         };
-        return new PoiManager(
-            new RegionStorageInfo("world", Level.OVERWORLD, "poi"),
-            folder,
-            DataFixers.getDataFixer(),
-            true,
-            RegistryAccess.fromRegistryOfRegistries(BuiltInRegistries.REGISTRY),
-            reporter,
-            LevelHeightAccessor.create(-64, 384)
-        );
+        // 26.4 takes a ServerLevel only for its server (the error reporter) and its height: hand it an
+        // unconstructed level, then put the test's reporter and an overworld height in their place.
+        try {
+            PoiManager manager = new PoiManager(
+                new RegionStorageInfo("world", Level.OVERWORLD, "poi"),
+                folder,
+                DataFixers.getDataFixer(),
+                true,
+                RegistryAccess.fromRegistryOfRegistries(BuiltInRegistries.REGISTRY),
+                unconstructedLevel()
+            );
+            replaceField(manager, "errorReporter", reporter);
+            replaceField(manager, "levelHeightAccessor", LevelHeightAccessor.create(-64, 384));
+            return manager;
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("the poi manager can't be built", e);
+        }
+    }
+
+    static ServerLevel unconstructedLevel() throws ReflectiveOperationException {
+        Field theUnsafe = sun.misc.Unsafe.class.getDeclaredField("theUnsafe");
+        theUnsafe.setAccessible(true);
+        return (ServerLevel) ((sun.misc.Unsafe) theUnsafe.get(null)).allocateInstance(ServerLevel.class);
+    }
+
+    static void replaceField(PoiManager manager, String name, Object value) throws ReflectiveOperationException {
+        Field field = SectionStorage.class.getDeclaredField(name);
+        field.setAccessible(true);
+        field.set(manager, value);
     }
 
     static void step(PoiManager manager, int index) {
