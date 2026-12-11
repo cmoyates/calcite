@@ -11,7 +11,7 @@ use super::commands::run;
 use super::join::Session;
 use super::normalize::hex;
 use super::players::OPERATOR;
-use super::scenario::compare_scenarios;
+use super::scenario::compare_scattered_scenarios;
 use super::waits::STEP;
 use ClickInput::{Clone as Middle, Pickup, PickupAll, QuickCraft, QuickMove, Swap};
 
@@ -291,8 +291,6 @@ fn await_packet_error_kick(session: &mut Session) {
 
 fn clicking_again(session: &mut Session) {
     session.transcript.confirm_teleports = true;
-    // The kick that ended the last scene dropped the cursor stack with a random throw.
-    session.transcript.scattered_drops = true;
     run(session, &["item replace entity @s hotbar.8 with apple 3"]);
     // The drag over a negative slot indexes the slot list too: a packet error that ends this scene as well.
     clicks(session, DRAGGED_PAST_THE_START);
@@ -301,8 +299,6 @@ fn clicking_again(session: &mut Session) {
 
 fn clicking_after_drag(session: &mut Session) {
     session.transcript.confirm_teleports = true;
-    // The kick that ended the last scene dropped the cursor stack with a random throw.
-    session.transcript.scattered_drops = true;
     run(session, &["item replace entity @s hotbar.7 with bread 2"]);
     clicks(session, DRAG_ENDED);
     session.step("close inventory", &[play::container_close(INVENTORY)], STEP);
@@ -312,5 +308,6 @@ fn clicking_after_drag(session: &mut Session) {
 }
 
 pub fn compare(vanilla: SocketAddr, ours: SocketAddr) -> Vec<String> {
-    compare_scenarios((vanilla, None), (ours, None), "inventory clicks", &[(OPERATOR, clicking), (OPERATOR, clicking_again), (OPERATOR, clicking_after_drag)])
+    // Scattered: a kick that ends a scene drops the cursor stack with a random throw, seen on the next join.
+    compare_scattered_scenarios((vanilla, None), (ours, None), "inventory clicks", &[(OPERATOR, clicking), (OPERATOR, clicking_again), (OPERATOR, clicking_after_drag)])
 }
