@@ -131,8 +131,8 @@ impl<T: 'static> Deref for Held<T> {
 
     fn deref(&self) -> &T {
         match self {
-            Held::Named(found) => &**found,
-            Held::Inline(inline) => &**inline,
+            Held::Named(found) => found,
+            Held::Inline(inline) => inline,
         }
     }
 }

@@ -174,7 +174,7 @@ fn write_moves(moves: &[FileMove], world: &Path, temp_world: &Path, file: &Path)
         .map(|file_move| Ok(json!({ "from": relative(&file_move.from, world)?, "to": relative(&file_move.to, temp_world)? })))
         .collect::<io::Result<Vec<Value>>>()?;
     let text = serde_json::to_string_pretty(&json!({ "moves": entries })).map_err(|error| io::Error::other(error.to_string()))?;
-    let mut output = fs::OpenOptions::new().write(true).create(true).open(file)?;
+    let mut output = fs::OpenOptions::new().write(true).create(true).truncate(false).open(file)?; // vanilla writeMoves: CREATE, WRITE, DSYNC, no TRUNCATE_EXISTING
     output.write_all(text.as_bytes())?;
     output.sync_data()
 }

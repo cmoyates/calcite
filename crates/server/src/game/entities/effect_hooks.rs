@@ -157,7 +157,7 @@ impl Game {
             let store = &self.entities[level];
             let nearby = store.search(&area).into_iter().filter(|other| *other != id && store.get(*other).is_some_and(|other| other.kind == slime)).count();
             let nearby = i32::try_from(nearby).unwrap_or(i32::MAX).min(cramming);
-            (cramming - nearby).max(0).min(OOZING_SLIMES)
+            (cramming - nearby).clamp(0, OOZING_SLIMES)
         };
         for _ in 0..count {
             let Some(mut offspring) = create_entity(slime, self.shared.next_entity_id()) else {

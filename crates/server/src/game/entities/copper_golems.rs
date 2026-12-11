@@ -34,7 +34,7 @@ impl Game {
             return;
         };
         for pos in positions {
-            self.shared.world.levels[level].start_open(*pos, CONTAINER_RANGE, source.clone());
+            self.shared.world.levels[level].start_open(*pos, CONTAINER_RANGE, source);
         }
         // ContainerOpenersCounter.incrementOpeners plays the open sound at once, during the golem's tick.
         self.send_container_sounds(level);

@@ -202,7 +202,7 @@ impl Cube {
     }
 
     pub fn lava_jump(&self) -> Option<f32> {
-        self.magma().then(|| MAGMA_LAVA_JUMP + self.size as f32 * MAGMA_LAVA_JUMP_PER_SIZE)
+        self.magma().then_some(MAGMA_LAVA_JUMP + self.size as f32 * MAGMA_LAVA_JUMP_PER_SIZE)
     }
 
     pub fn spawn_size(random: &mut impl RandomSource, special: f32) -> i32 {

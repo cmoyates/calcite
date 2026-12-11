@@ -80,16 +80,13 @@ impl Level {
         self.sync_column_light(chunk);
         let (block_ticks, fluid_ticks) = self.packed_ticks(chunk);
         let structures = self.structures.save(chunk);
-        let Some(crate::world::chunk_slots::Kept {
+        let crate::world::chunk_slots::Kept {
             chunk: data,
             entities,
             unsaved,
             worldgen_heights,
             ..
-        }) = self.chunks.kept_mut(&chunk)
-        else {
-            return None;
-        };
+        } = self.chunks.kept_mut(&chunk)?;
         if !*unsaved {
             return None;
         }

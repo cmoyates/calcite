@@ -51,7 +51,7 @@ impl Game {
     }
 
     pub(in crate::game) fn kill_dragon(&mut self, level: usize, id: i32) {
-        self.affect_mob(level, id, |entity, place, effects| mob::dragon::kill(entity, place, effects));
+        self.affect_mob(level, id, mob::dragon::kill);
     }
 
     fn dragon_victims(&self, level: usize, dragon: i32, area: &Aabb) -> Vec<Victim> {
@@ -68,7 +68,7 @@ impl Game {
                     let entity = self.entities[level].get(id)?;
                     let mob = mob::state(entity)?;
                     let stamp = mob.combat.hurt_by_mob_stamp;
-                    entity.bounding_box().intersects(area).then(|| Victim { member, position: entity.body.position, stamps: (stamp, entity.tick_count) })
+                    entity.bounding_box().intersects(area).then_some(Victim { member, position: entity.body.position, stamps: (stamp, entity.tick_count) })
                 }
             })
             .collect()

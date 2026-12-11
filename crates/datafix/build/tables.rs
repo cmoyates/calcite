@@ -120,7 +120,7 @@ impl Source<'_> {
         let tokens = self.tokens(class);
         let body = declaration(&tokens, field);
         let strings: Vec<String> = body.iter().filter_map(|token| token.string().map(str::to_owned)).collect();
-        assert!(!strings.is_empty() && strings.len() % 2 == 0, "{class} {field}: expected key and value pairs");
+        assert!(!strings.is_empty() && strings.len().is_multiple_of(2), "{class} {field}: expected key and value pairs");
         let entries: Vec<(String, String)> = strings.chunks(2).map(|pair| (pair[0].clone(), pair[1].clone())).collect();
         self.emit_pairs(name, &entries, Kind::Str, Kind::Str);
     }
@@ -548,7 +548,7 @@ impl JavaLiteral<'_> {
             Token::Int(value) => value.to_string(),
             Token::Ident(name) if name == "Map.of" => {
                 let values = self.arguments();
-                assert!(values.len() % 2 == 0, "Java literal: Map.of needs key and value pairs");
+                assert!(values.len().is_multiple_of(2), "Java literal: Map.of needs key and value pairs");
                 let entries: Vec<String> = values.chunks(2).map(|pair| format!("{}: {}", pair[0], pair[1])).collect();
                 format!("{{{}}}", entries.join(", "))
             }

@@ -58,10 +58,10 @@ impl ChunkMap {
     }
 
     pub fn recent_statuses(&self, pos: ChunkPos) -> Statuses {
-        if let Some((cached, statuses)) = self.recent.get() {
-            if cached == pos {
-                return statuses;
-            }
+        if let Some((cached, statuses)) = self.recent.get()
+            && cached == pos
+        {
+            return statuses;
         }
         let statuses = Statuses { allowed: self.full_status(pos), promoted: self.promoted(pos) };
         self.recent.set(Some((pos, statuses)));

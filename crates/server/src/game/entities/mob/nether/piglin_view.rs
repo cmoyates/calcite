@@ -240,7 +240,7 @@ fn throw_items(ctx: &mut MobCtx<'_>, stacks: Vec<ItemStack>) {
 }
 
 pub fn swing_off_hand(ctx: &mut MobCtx<'_>) {
-    ctx.effects.extend(swing(&mut ctx.me.living, ctx.id, OFF_HAND, SwingAnimation::DEFAULT));
+    ctx.effects.extend(swing(ctx.me.living, ctx.id, OFF_HAND, SwingAnimation::DEFAULT));
 }
 
 fn throw_toward(ctx: &mut MobCtx<'_>, stacks: Vec<ItemStack>, [x, y, z]: [f64; 3]) {

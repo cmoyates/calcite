@@ -165,9 +165,7 @@ impl Level {
             return self.block_entity_in_chunk(pos);
         }
         let state = self.block(pos);
-        let Some(crate::world::chunk_slots::Kept { entities, .. }) = self.chunks.kept_mut(&(pos[0] >> 4, pos[2] >> 4)) else {
-            return None;
-        };
+        let crate::world::chunk_slots::Kept { entities, .. } = self.chunks.kept_mut(&(pos[0] >> 4, pos[2] >> 4))?;
         if entities.get(pos).is_none() {
             let kind = state.block_entity_type().filter(|kind| created_with_block(*kind))?;
             entities.insert(BlockEntity::new(kind, pos, state));
@@ -231,9 +229,7 @@ impl Level {
     }
 
     fn take_block_entity(&mut self, pos: Pos) -> Option<BlockEntity> {
-        let Some(crate::world::chunk_slots::Kept { entities, .. }) = self.chunks.kept_mut(&(pos[0] >> 4, pos[2] >> 4)) else {
-            return None;
-        };
+        let crate::world::chunk_slots::Kept { entities, .. } = self.chunks.kept_mut(&(pos[0] >> 4, pos[2] >> 4))?;
         let removed = entities.remove(pos);
         self.tickers.remove(pos);
         self.game_listeners.unbind(pos);

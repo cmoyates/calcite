@@ -143,13 +143,13 @@ impl Entities {
     }
 
     pub fn entity_with_uuid(&self, uuid: u128) -> Option<i32> {
-        let found = |entity: &&Box<super::entity::Entity>| !entity.removed && entity.uuid == uuid && self.accessible_section(entity.section);
-        let mut indexed = self.by_uuid.get(&uuid)?.iter().filter_map(|id| self.members.get(id)).filter(found);
+        let found = |entity: &&super::entity::Entity| !entity.removed && entity.uuid == uuid && self.accessible_section(entity.section);
+        let mut indexed = self.by_uuid.get(&uuid)?.iter().filter_map(|id| self.members.get(id).map(Box::as_ref)).filter(found);
         let first = indexed.next()?;
         if indexed.next().is_none() {
             return Some(first.id);
         }
-        self.members.values().find(found).map(|entity| entity.id)
+        self.members.values().map(Box::as_ref).find(found).map(|entity| entity.id)
     }
 
     pub(super) fn unindex_uuid(&mut self, uuid: u128, id: i32) {

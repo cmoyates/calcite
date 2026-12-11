@@ -41,7 +41,7 @@ fn spawn_candidate_order_matches_vanilla() {
             Some((x, z)) => (x + draws.next(3) as i32 - 1, z + draws.next(3) as i32 - 1),
             None => (draws.next(SPREAD as u32) as i32 - SPREAD / 2, draws.next(SPREAD as u32) as i32 - SPREAD / 2),
         };
-        let taken = placed.iter().any(|spot| *spot == Some(target));
+        let taken = placed.contains(&Some(target));
         if leaves {
             let (x, z) = placed[player].take().expect("the player was placed");
             script.push_str(&format!("remove {x} {z}\n"));

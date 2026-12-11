@@ -15,7 +15,7 @@ fn to_int(text: &str, default: i32) -> i32 {
     text.parse().unwrap_or(default)
 }
 
-fn java_split<'a>(text: &'a str, separator: char) -> Vec<&'a str> {
+fn java_split(text: &str, separator: char) -> Vec<&str> {
     if !text.contains(separator) {
         return vec![text];
     }

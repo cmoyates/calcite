@@ -192,6 +192,7 @@ impl Sections {
     }
 }
 
+#[allow(clippy::reversed_empty_ranges)] // 1..=0 is the empty tail that gives both branches one type
 fn key_order(range: &RangeInclusive<i64>) -> impl Iterator<Item = i64> {
     let (low, high) = (*range.start(), *range.end());
     if low < 0 && high >= 0 { (0..=high).chain(low..=-1) } else { (low..=high).chain(1..=0) }

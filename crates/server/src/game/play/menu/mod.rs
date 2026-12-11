@@ -332,7 +332,7 @@ impl PlayListener {
                     && index < self.menus.active().slot_count()
                     && let Err(thrown) = self.toggle_bundle_in_slot(index, selected, acting)
                 {
-                    super::packet_report::suppress_error(&format!("ServerboundSelectBundleItemPacket[slotId={slot}, selectedItemIndex={selected}]"), &thrown);
+                    super::packet_report::suppress_error(&format!("ServerboundSelectBundleItemPacket[slotId={slot}, selectedItemIndex={selected}]"), thrown);
                 }
             }
             _ => {}

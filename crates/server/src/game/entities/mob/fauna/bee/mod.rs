@@ -94,7 +94,7 @@ pub fn register_goals(mob: &mut MobState) {
     goals.add_goal(5, Box::new(FollowParentGoal::new(FOLLOW_PARENT_SPEED)));
     goals.add_goal(5, Box::new(BeeLocateHiveGoal));
     goals.add_goal(5, Box::new(BeeGoToHiveGoal::default()));
-    goals.add_goal(6, Box::new(BeeGoToKnownFlowerGoal::default()));
+    goals.add_goal(6, Box::new(BeeGoToKnownFlowerGoal));
     goals.add_goal(7, Box::new(BeeGrowCropGoal));
     goals.add_goal(8, Box::new(BeeWanderGoal));
     goals.add_goal(9, Box::new(FloatGoal::new()));
