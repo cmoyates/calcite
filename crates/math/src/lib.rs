@@ -1,23 +1,14 @@
+//! java.lang.Math with the results vanilla gets on the JDK the parity tests pin (vanilla.toml jdk_release, HotSpot on
+//! aarch64): sin and cos are HotSpot's aarch64 stubs, every other function is fdlibm, which is what StrictMath and
+//! HotSpot's aarch64 Math compute.
+
+mod aarch64_trig;
 mod fdlibm;
 
-pub fn log(x: f64) -> f64 {
-    core_math::log(x)
-}
+pub use aarch64_trig::{cos, sin};
 
-pub fn pow(x: f64, y: f64) -> f64 {
-    core_math::pow(x, y)
-}
-
-pub fn sin(x: f64) -> f64 {
-    core_math::sin(x)
-}
-
-pub fn cos(x: f64) -> f64 {
-    core_math::cos(x)
-}
-
-pub fn atan2(y: f64, x: f64) -> f64 {
-    fdlibm::atan2(y, x)
+pub fn tan(x: f64) -> f64 {
+    libm::tan(x)
 }
 
 pub fn asin(x: f64) -> f64 {
@@ -28,12 +19,60 @@ pub fn acos(x: f64) -> f64 {
     libm::acos(x)
 }
 
+pub fn atan(x: f64) -> f64 {
+    fdlibm::atan(x)
+}
+
+pub fn atan2(y: f64, x: f64) -> f64 {
+    fdlibm::atan2(y, x)
+}
+
+pub fn exp(x: f64) -> f64 {
+    fdlibm::exp(x)
+}
+
+pub fn log(x: f64) -> f64 {
+    fdlibm::log(x)
+}
+
+pub fn log10(x: f64) -> f64 {
+    fdlibm::log10(x)
+}
+
+pub fn pow(x: f64, y: f64) -> f64 {
+    fdlibm::pow(x, y)
+}
+
+pub fn sqrt(x: f64) -> f64 {
+    x.sqrt()
+}
+
+pub fn cbrt(x: f64) -> f64 {
+    fdlibm::cbrt(x)
+}
+
+pub fn sinh(x: f64) -> f64 {
+    fdlibm::sinh(x)
+}
+
+pub fn cosh(x: f64) -> f64 {
+    fdlibm::cosh(x)
+}
+
+pub fn tanh(x: f64) -> f64 {
+    fdlibm::tanh(x)
+}
+
+pub fn expm1(x: f64) -> f64 {
+    fdlibm::expm1(x)
+}
+
 pub fn log1p(x: f64) -> f64 {
     fdlibm::log1p(x)
 }
 
 pub fn hypot(x: f64, y: f64) -> f64 {
-    libm::hypot(x, y)
+    fdlibm::hypot(x, y)
 }
 
 pub fn min_f32(a: f32, b: f32) -> f32 {

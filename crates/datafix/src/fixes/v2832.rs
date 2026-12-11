@@ -204,7 +204,7 @@ fn optimized_container(palette: &Tag, data: &Tag) -> Tag {
 }
 
 pub fn ceillog2(input: usize) -> i32 {
-    if input == 0 { 0 } else { ((input as f64).ln() / 2f64.ln()).ceil() as i32 }
+    if input == 0 { 0 } else { (calcite_math::log(input as f64) / calcite_math::log(2.0)).ceil() as i32 }
 }
 
 pub struct PalettedContainer {

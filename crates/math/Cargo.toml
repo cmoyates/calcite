@@ -1,12 +1,11 @@
 [package]
 name = "calcite-math"
-description = "Java's Math functions with the results vanilla gets on HotSpot x86-64"
+description = "java.lang.Math with the results vanilla gets on the pinned HotSpot (aarch64)"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
 
 [dependencies]
-core-math.workspace = true
 libm.workspace = true
 
 [dev-dependencies]

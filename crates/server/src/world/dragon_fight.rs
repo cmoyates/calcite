@@ -248,7 +248,7 @@ impl Level {
         };
         fight.dirty = true;
         let angle = 2.0 * (-std::f64::consts::PI + std::f64::consts::PI / 20.0 * f64::from(gateway));
-        let pos = [mth::floor(GATEWAY_DISTANCE * angle.cos()), GATEWAY_Y, mth::floor(GATEWAY_DISTANCE * angle.sin())];
+        let pos = [mth::floor(GATEWAY_DISTANCE * calcite_math::cos(angle)), GATEWAY_Y, mth::floor(GATEWAY_DISTANCE * calcite_math::sin(angle))];
         self.level_event(GATEWAY_EVENT, pos, 0);
         let feature = named_feature(DELAYED_GATEWAY).expect("the delayed end gateway is a configured feature");
         let mut random = LegacyRandom::new(unique_seed());

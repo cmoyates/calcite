@@ -1,88 +1,87 @@
-use calcite_parity::{compare_lines, double_bits, run_java};
+//! Every calcite-math function against java.lang.Math on the pinned JDK (vanilla.toml jdk_release), bit for bit.
 
-fn matches_vanilla(name: &str, function: fn(f64) -> f64, allowed_per_million: usize) {
-    let vanilla = run_java(
-        env!("CARGO_MANIFEST_DIR"),
-        "tests/MathParity.java",
-        &["2000000", name],
-        &[],
-    );
-    let ours: Vec<String> = vanilla
-        .iter()
-        .map(|line| {
-            let (label, _) = line.split_once('=').expect("line has a value");
-            let input = label
-                .rsplit(' ')
-                .next()
-                .expect("label ends with the input")
-                .parse::<i64>()
-                .unwrap_or_else(|error| panic!("{line:?} has no input bits: {error}"));
-            format!("{label}={}", double_bits(function(f64::from_bits(input as u64))))
-        })
-        .collect();
-    let comparison = compare_lines(&vanilla, &ours);
-    println!(
-        "{name}: {} of {} results differ from HotSpot in the last bits",
-        comparison.inexact, comparison.approximate
-    );
+use calcite_parity::run_java;
+
+const SAMPLES: &str = "1000000";
+const SHOWN_MISMATCHES: usize = 12;
+
+enum Function {
+    Unary(fn(f64) -> f64),
+    Binary(fn(f64, f64) -> f64),
+}
+
+fn bits(text: &str) -> f64 {
+    f64::from_bits(text.parse::<i64>().unwrap_or_else(|error| panic!("{text:?} is not bits: {error}")) as u64)
+}
+
+fn matches_vanilla(name: &str, function: Function) {
+    let vanilla = run_java(env!("CARGO_MANIFEST_DIR"), "tests/MathParity.java", &[SAMPLES, name], &[]);
+    let mut mismatches = Vec::new();
+    for line in &vanilla {
+        let (label, expected) = line.split_once('=').expect("a line has a result");
+        let inputs: Vec<f64> = label.split(' ').skip(1).map(bits).collect();
+        let ours = match (&function, inputs.as_slice()) {
+            (Function::Unary(function), [x]) => function(*x),
+            (Function::Binary(function), [a, b]) => function(*a, *b),
+            _ => panic!("{line:?} has the wrong number of inputs for {name}"),
+        };
+        let ours = ours.to_bits() as i64;
+        if ours.to_string() != expected {
+            mismatches.push(format!("{label}: vanilla {expected} ({:e}), ours {ours} ({:e})", bits(expected), f64::from_bits(ours as u64)));
+        }
+    }
     assert!(
-        comparison.inexact * 1_000_000 <= comparison.approximate * allowed_per_million,
-        "too many results differ from HotSpot"
+        mismatches.is_empty(),
+        "{name}: {} of {} results differ from Math.{name}\n{}",
+        mismatches.len(),
+        vanilla.len(),
+        mismatches.iter().take(SHOWN_MISMATCHES).cloned().collect::<Vec<_>>().join("\n")
     );
 }
 
-#[test]
-fn log_matches_vanilla() {
-    matches_vanilla("log", calcite_math::log, 100);
+macro_rules! unary {
+    ($($test:ident: $name:literal => $function:path),* $(,)?) => {
+        $(
+            #[test]
+            fn $test() {
+                matches_vanilla($name, Function::Unary($function));
+            }
+        )*
+    };
 }
 
-#[test]
-fn sin_matches_vanilla() {
-    matches_vanilla("sin", calcite_math::sin, 1_500);
+macro_rules! binary {
+    ($($test:ident: $name:literal => $function:path),* $(,)?) => {
+        $(
+            #[test]
+            fn $test() {
+                matches_vanilla($name, Function::Binary($function));
+            }
+        )*
+    };
 }
 
-#[test]
-fn cos_matches_vanilla() {
-    matches_vanilla("cos", calcite_math::cos, 1_500);
+unary! {
+    sin_matches_vanilla: "sin" => calcite_math::sin,
+    cos_matches_vanilla: "cos" => calcite_math::cos,
+    tan_matches_vanilla: "tan" => calcite_math::tan,
+    asin_matches_vanilla: "asin" => calcite_math::asin,
+    acos_matches_vanilla: "acos" => calcite_math::acos,
+    atan_matches_vanilla: "atan" => calcite_math::atan,
+    exp_matches_vanilla: "exp" => calcite_math::exp,
+    log_matches_vanilla: "log" => calcite_math::log,
+    log10_matches_vanilla: "log10" => calcite_math::log10,
+    sqrt_matches_vanilla: "sqrt" => calcite_math::sqrt,
+    cbrt_matches_vanilla: "cbrt" => calcite_math::cbrt,
+    sinh_matches_vanilla: "sinh" => calcite_math::sinh,
+    cosh_matches_vanilla: "cosh" => calcite_math::cosh,
+    tanh_matches_vanilla: "tanh" => calcite_math::tanh,
+    expm1_matches_vanilla: "expm1" => calcite_math::expm1,
+    log1p_matches_vanilla: "log1p" => calcite_math::log1p,
 }
 
-#[test]
-fn pow_of_e_matches_vanilla() {
-    matches_vanilla("pow_e", |x| calcite_math::pow(std::f64::consts::E, x), 1_000);
-}
-
-#[test]
-fn pow_matches_vanilla() {
-    matches_vanilla("pow43", |x| calcite_math::pow(x, 1.333_333_333_333_333_3), 1_000);
-    matches_vanilla("pow23", |x| calcite_math::pow(x, 0.666_666_666_666_666_6), 1_000);
-}
-
-#[test]
-fn asin_matches_strict_math() {
-    matches_vanilla("asin", calcite_math::asin, 0);
-}
-
-#[test]
-fn acos_matches_strict_math() {
-    matches_vanilla("acos", calcite_math::acos, 0);
-}
-
-#[test]
-fn log1p_matches_strict_math() {
-    matches_vanilla("log1p", calcite_math::log1p, 0);
-}
-
-#[test]
-fn atan2_matches_strict_math() {
-    let vanilla = run_java(env!("CARGO_MANIFEST_DIR"), "tests/MathParity.java", &["2000000", "atan2"], &[]);
-    let ours: Vec<String> = vanilla
-        .iter()
-        .map(|line| {
-            let (label, _) = line.split_once('=').expect("line has a value");
-            let mut inputs = label.split(' ').skip(1).map(|bits| f64::from_bits(bits.parse::<i64>().expect("input is bits") as u64));
-            let (y, x) = (inputs.next().expect("label has y"), inputs.next().expect("label has x"));
-            format!("{label}={}", double_bits(calcite_math::atan2(y, x)))
-        })
-        .collect();
-    compare_lines(&vanilla, &ours);
+binary! {
+    pow_matches_vanilla: "pow" => calcite_math::pow,
+    atan2_matches_vanilla: "atan2" => calcite_math::atan2,
+    hypot_matches_vanilla: "hypot" => calcite_math::hypot,
 }

@@ -381,6 +381,7 @@ dependencies = [
  "calcite-brigadier",
  "calcite-codec",
  "calcite-java",
+ "calcite-math",
  "calcite-nbt",
  "calcite-parity",
  "calcite-snbt",
@@ -475,7 +476,6 @@ name = "calcite-math"
 version = "0.1.0"
 dependencies = [
  "calcite-parity",
- "core-math",
  "libm",
 ]
 
@@ -931,24 +931,6 @@ dependencies = [
  "bitflags 1.3.2",
  "core-foundation 0.9.4",
  "libc",
-]
-
-[[package]]
-name = "core-math"
-version = "1.4.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6454166c441d8fcd5a3f9aa6abd46e2df728849426849733b8c0b4781edc54d6"
-dependencies = [
- "core-math-sys",
-]
-
-[[package]]
-name = "core-math-sys"
-version = "1.4.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "07fcc675783e2866181bf63060b7983973bd6e93f042fb0f8ba544e84c26c3d4"
-dependencies = [
- "cc",
 ]
 
 [[package]]
