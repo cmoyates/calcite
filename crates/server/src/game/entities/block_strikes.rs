@@ -36,10 +36,11 @@ impl Game {
             (Owner::Gone, _) => true,
             _ => rules.boolean(MOB_GRIEFING),
         };
+        // Projectile.ownerCanBreakBlock (26.4): a non-player owner breaks with mobGriefing, no can_break needed.
         let needs_permission = match (owner, player) {
             (Owner::Player(_), Some(player)) => player.game_mode == ADVENTURE,
-            (Owner::Gone, _) => self.shared.settings.default_game_mode == ADVENTURE,
-            _ => true,
+            (Owner::Gone | Owner::Player(_), _) => self.shared.settings.default_game_mode == ADVENTURE,
+            _ => !rules.boolean(MOB_GRIEFING),
         };
         let permitted = !needs_permission || impact.can_break.as_ref().is_some_and(|predicates| predicates_allow(predicates, world, pos));
         let no_item = ItemStack::new(NO_ITEM, 0, Patch::default());

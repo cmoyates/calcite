@@ -16,5 +16,5 @@ pub use tables::{
     BlockTest, BonusFormula, DamageSourcePredicate, DistanceTest, EntityPredicate, EntityTarget, EntryKind, FunctionKind, IntProvider, Loot,
     ItemFilter, LootCondition, LootData, LootEntry, LootFloat, LootFunction, LootPool, LootReads, LootTable, NameTarget, NestedTable, RangeTest, StateTest, ToolTest, ValueTest,
     block_loot_table, context_float_provider, context_provider_names, context_int_provider, install_loot, item_modifier, item_modifiers, loot_predicate, loot_predicates, loot_reads, looking_at_while_using, loot_table, entity_texts, loot_tag, LootTags,
-    loot_table_or_empty, loot_tables, note_inline_reads, player_queries, predicate_reads, slot_source, with_reads,
+    loot_table_or_empty, loot_tables, note_inline_reads, player_queries, predicate_reads, slot_source, validate_command, with_reads,
 };

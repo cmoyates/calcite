@@ -17,7 +17,7 @@ pub fn wither_can_destroy(state: BlockState) -> bool {
 }
 
 impl Level {
-    pub fn wither_break_blocks(&mut self, min: Pos, max: Pos, breaker: Source, event: Pos) {
+    pub fn wither_break_blocks(&mut self, min: Pos, max: Pos, breaker: Source, event: Option<Pos>) {
         let mut destroyed = false;
         for z in min[2]..=max[2] {
             for y in min[1]..=max[1] {
@@ -29,7 +29,7 @@ impl Level {
                 }
             }
         }
-        if destroyed {
+        if let Some(event) = event.filter(|_| destroyed) {
             self.level_event(BREAK_EVENT, event, 0);
         }
     }

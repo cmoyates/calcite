@@ -4,6 +4,10 @@ use calcite_world::StatKey;
 use super::PlayListener;
 
 impl PlayListener {
+    pub fn last_input(&self) -> u8 {
+        self.last_input
+    }
+
     fn advancement_facts(&self, name: &str, criteria: &std::collections::BTreeSet<String>) -> Option<AdvancementFacts> {
         let id = self.advancements.id_of(name)?;
         let criteria = criteria.iter().filter_map(|criterion| Some((criterion.as_str().into(), self.advancements.criterion_done(id, criterion)?))).collect();

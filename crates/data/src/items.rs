@@ -161,10 +161,11 @@ pub struct Blasting {
     pub radius: LevelValue,
     pub create_fire: bool,
     pub interaction: BlastInteraction,
-    pub small_particle: &'static str,
-    pub large_particle: &'static str,
+    /// ExplodeEffect (26.4): particles and sound are optional.
+    pub small_particle: Option<&'static str>,
+    pub large_particle: Option<&'static str>,
     pub block_particles: &'static [BlockParticle],
-    pub sound: SoundHolder,
+    pub sound: Option<SoundHolder>,
 }
 
 pub struct BlockReplacement {

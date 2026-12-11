@@ -79,6 +79,10 @@ fn offset(size: i32) -> f64 {
     if size % 2 == 0 { 0.5 } else { 0.0 }
 }
 
+pub(super) fn pop_area(entity: &Entity) -> Aabb {
+    bounding_box(painting(entity))
+}
+
 pub fn bounding_box(painting: &PaintingState) -> Aabb {
     let (pos, direction) = (painting.hanging.pos, painting.hanging.direction);
     let (width, height) = size(painting.variant);
@@ -131,7 +135,7 @@ pub fn create(entity: &mut Entity, pos: [i32; 3], direction: Direction, (world, 
         .into_iter()
         .filter(|&variant| {
             set_variant(entity, variant);
-            survives(entity, world, level, store)
+            super::can_be_placed(entity, world, level, store)
         })
         .collect();
     let area = |variant: usize| {
@@ -162,7 +166,7 @@ pub fn apply_stack(entity: &mut Entity, stack: &ItemStack) {
 
 pub fn survives(entity: &Entity, world: &World, level: usize, store: &Entities) -> bool {
     let area = bounding_box(painting(entity));
-    if collides(world, level, entity.body.position, area) {
+    if collides(world, level, area) {
         return false;
     }
     let direction = painting(entity).hanging.direction;

@@ -189,7 +189,11 @@ public class BlockBehaviors {
                     sturdy |= 1 << direction.ordinal();
                 }
             }
-            VoxelShape below = state.getCollisionShape(EmptyBlockGetter.INSTANCE, BlockPos.ZERO).getFaceShape(Direction.DOWN);
+            // WallBlock.updateShape (26.4): #wall_side_shape_override (vanilla: only honey_block; tags are not bound
+            // here) covers walls with its outline shape.
+            VoxelShape below = (state.is(net.minecraft.world.level.block.Blocks.HONEY_BLOCK)
+                ? state.getShape(EmptyBlockGetter.INSTANCE, BlockPos.ZERO)
+                : state.getCollisionShape(EmptyBlockGetter.INSTANCE, BlockPos.ZERO)).getFaceShape(Direction.DOWN);
             int covers = 0;
             for (int test = 0; test < wallTests.length; test++) {
                 if (isCovered(below, wallTests[test])) {

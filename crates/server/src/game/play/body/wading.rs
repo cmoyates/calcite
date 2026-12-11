@@ -53,11 +53,12 @@ impl Body {
         let splashed = (in_water && !wading.in_water && !wading.first_tick).then_some(self.delta);
         if wading.pushing != Pushing::None {
             let player = wading.pushing == Pushing::Player;
-            if in_water && let Some(impulse) = contact.impulse(true, self.delta, WATER_PUSH, player) {
-                self.delta = [0, 1, 2].map(|axis| self.delta[axis] + impulse[axis]);
-            }
             let lava_push = if level.dimension_flag(calcite_data::env_ids::FAST_LAVA) { FAST_LAVA_PUSH } else { LAVA_PUSH };
-            if contact.is_in(false) && let Some(impulse) = contact.impulse(false, self.delta, lava_push, player) {
+            let water = in_water.then(|| contact.impulse(true, WATER_PUSH, player)).flatten();
+            let lava = contact.is_in(false).then(|| contact.impulse(false, lava_push, player)).flatten();
+            if water.is_some() || lava.is_some() {
+                let sum = [0, 1, 2].map(|axis| 0.0 + water.map_or(0.0, |push| push[axis]) + lava.map_or(0.0, |push| push[axis]));
+                let impulse = crate::world::fluids::current_impulse(self.delta, sum);
                 self.delta = [0, 1, 2].map(|axis| self.delta[axis] + impulse[axis]);
             }
         }

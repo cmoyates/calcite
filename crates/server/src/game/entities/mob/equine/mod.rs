@@ -263,9 +263,16 @@ pub fn follow_leash_speed(entity: &Entity) -> Option<f64> {
     equine(entity)?.breed.llama().then_some(LEASH_SPEED)
 }
 
-pub fn tick_ridden(entity: &mut Entity) {
+const INPUT_FORWARD: u8 = 1;
+const INPUT_BACKWARD: u8 = 2;
+
+pub fn tick_ridden(entity: &mut Entity, input: u8) {
     if equine(entity).is_none() {
         return;
+    }
+    // AbstractHorse.tickRidden (26.4): a server player not holding only forward resets the gallop count.
+    if input & INPUT_FORWARD == 0 || input & INPUT_BACKWARD != 0 {
+        steed_of(&mut entity.behavior).gallop_counter = 0;
     }
     let y_rot = entity.body.rotation[0];
     mob_mut(&mut entity.behavior).living.y_rot_o = y_rot;

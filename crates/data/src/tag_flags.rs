@@ -63,7 +63,7 @@ const FLUID_TAGS: [(&str, TagFlag); 3] = [
 ];
 const ENTITY_TYPE_TAGS: [(&str, TagFlag); 4] = [
     ("minecraft:powder_snow_walkable_mobs", POWDER_SNOW_WALKABLE),
-    ("minecraft:freeze_immune_entity_types", FREEZE_IMMUNE),
+    ("minecraft:immune_to_freezing", FREEZE_IMMUNE),
     ("minecraft:burn_in_daylight", BURN_IN_DAYLIGHT),
     ("minecraft:illager_friends", ILLAGER_FRIENDS),
 ];

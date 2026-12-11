@@ -233,7 +233,9 @@ impl PlayListener {
                 self.interaction.digging.delayed = None;
                 return false;
             }
-            let progress = self.increment_destroy_progress(shared, pos, start);
+            // 26.4 passes the elapsed ticks (26.3 passed the start tick itself).
+            let elapsed = self.interaction.digging.game_ticks - start;
+            let progress = self.increment_destroy_progress(shared, pos, elapsed);
             if progress >= 1.0 {
                 self.interaction.digging.delayed = None;
                 self.destroy_block(pos, commands, shared, scores);
@@ -254,7 +256,11 @@ impl PlayListener {
         let ticks = digging.game_ticks - digging.progress_start;
         let event = if ticks % FAST_EVENT_PERIOD == 0 { FAST_EVENT } else { SLOW_EVENT };
         let direction = digging.direction as i32;
-        self.increment_destroy_progress(shared, pos, ticks);
+        // 26.4: the crack event only while the progress is within [0, 1].
+        let progress = self.increment_destroy_progress(shared, pos, ticks);
+        if !(0.0..=1.0).contains(&progress) {
+            return true;
+        }
         let effect = Effect::Event {
             kind: event,
             pos,

@@ -11,7 +11,6 @@ use crate::game::entities::tick::Effect;
 use crate::game::play::EffectInstance;
 use crate::game::play::body::Footstep;
 use crate::game::play::vibrations::ITEM_INTERACT_FINISH;
-use crate::game::sounds::NEUTRAL;
 use calcite_data::effect_ids::BAD_OMEN;
 use crate::game::play::item_use::{KineticTick, use_duration, uses_on_release};
 
@@ -28,11 +27,12 @@ const SOUND_EVENTS: &str = "minecraft:sound_event";
 const DRINK_EVENT: &str = "minecraft:drink";
 const EAT_EVENT: &str = "minecraft:eat";
 
-fn consume_sound(kind: &MobKind, stack: &ItemStack, own: SoundRef<'_>) -> Option<u32> {
+/// Consumable.getConsumeSound (26.4): the user's override, else the item's optional sound.
+fn consume_sound(kind: &MobKind, stack: &ItemStack, own: Option<SoundRef<'_>>) -> Option<u32> {
     if let MobKind::Trader(_) = kind {
         return Some(super::wandering_trader::consume_sound(stack));
     }
-    registered(own)
+    own.and_then(registered)
 }
 
 fn registered(sound: SoundRef<'_>) -> Option<u32> {
@@ -42,13 +42,17 @@ fn registered(sound: SoundRef<'_>) -> Option<u32> {
     }
 }
 
-fn apply_consume_listeners(entity: &mut Entity, used: &ItemStack, sound: SoundRef<'_>, effects: &mut Vec<Effect>) {
+fn apply_consume_listeners(entity: &mut Entity, used: &ItemStack, sound: Option<SoundRef<'_>>, effects: &mut Vec<Effect>) {
     for listener in used.consume_listeners() {
         match listener {
             ConsumeListener::Food => {
-                let pitch = entity.random.triangle_f32(1.0, FOOD_PITCH_SPREAD);
-                if let Some(sound) = registered(sound) {
-                    effects.push(Effect::Sound(Footstep { sound, volume: 1.0, pitch, position: entity.body.position }, NEUTRAL));
+                // FoodProperties.onConsume (26.4): no sound, no pitch draw; Entity.playSound (own source, silent skips).
+                if let Some(sound) = sound {
+                    let pitch = entity.random.triangle_f32(1.0, FOOD_PITCH_SPREAD);
+                    if let Some(sound) = registered(sound).filter(|_| !entity.data.boolean(SILENT)) {
+                        let source = crate::game::entities::landing::sound_source(entity);
+                        effects.push(Effect::Sound(Footstep { sound, volume: 1.0, pitch, position: entity.body.position }, source));
+                    }
                 }
             }
             ConsumeListener::Potion => {
@@ -75,16 +79,24 @@ fn emit_consume_effects(entity: &mut Entity, stack: &ItemStack, particles: i32, 
     let Some(consumable) = stack.consumable() else {
         return;
     };
+    // Consumable.emitParticlesAndSounds (26.4): particles first, then only the chosen sound's draws.
     let random = &mut entity.random;
-    let eat_volume = if random.next_boolean() { QUIET_EAT } else { 1.0 };
-    let eat_pitch = random.triangle_f32(1.0, EAT_PITCH_SPREAD);
-    let drink_pitch = random.next_float() * (1.0 - DRINK_PITCH_MIN) + DRINK_PITCH_MIN;
-    let (volume, pitch) = if consumable.drinks() { (DRINK_VOLUME, drink_pitch) } else { (eat_volume, eat_pitch) };
     if consumable.has_consume_particles {
         for _ in 0..particles * PARTICLE_DRAWS {
             random.next_float();
         }
     }
+    let trader = matches!(mob_mut(&mut entity.behavior).kind, MobKind::Trader(_));
+    if !trader && consumable.sound.is_none() {
+        return;
+    }
+    let random = &mut entity.random;
+    let (volume, pitch) = if consumable.drinks() {
+        (DRINK_VOLUME, random.next_float() * (1.0 - DRINK_PITCH_MIN) + DRINK_PITCH_MIN)
+    } else {
+        let volume = if random.next_boolean() { QUIET_EAT } else { 1.0 };
+        (volume, random.triangle_f32(1.0, EAT_PITCH_SPREAD))
+    };
     if entity.data.boolean(SILENT) {
         return;
     }

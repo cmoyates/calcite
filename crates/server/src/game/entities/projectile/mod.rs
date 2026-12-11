@@ -319,6 +319,14 @@ fn default_item(kind: usize) -> Option<ItemStack> {
     }
 }
 
+/// ThrowableBallProjectile.getWeaponItem (26.4): a snowball or ice ball strikes with its own item.
+pub fn weapon_item(entity: &Entity) -> Option<ItemStack> {
+    let Behavior::Projectile(state) = &entity.behavior else {
+        return None;
+    };
+    matches!(state.throwable, Throwable::Snowball | Throwable::IceBall).then(|| state.item.clone()).flatten()
+}
+
 fn state_of(entity: &Entity) -> &ProjectileState {
     match &entity.behavior {
         Behavior::Projectile(projectile) => projectile,

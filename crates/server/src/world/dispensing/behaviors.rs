@@ -8,7 +8,6 @@ use super::super::blocks::item_named;
 use super::tools::Sheared;
 use super::{DISPENSE_FAILED, DISPENSE_SMOKE, DISPENSED, Dispensed, Reach, Source};
 
-const ENTITY_DATA: &str = "minecraft:entity_data";
 const ITEM_REGISTRY: &str = "minecraft:item";
 const SULFUR_CUBE_SWALLOWABLE: &str = "minecraft:sulfur_cube_swallowable";
 
@@ -61,6 +60,8 @@ enum Behavior {
     Equipment,
     Swallowable,
     Registered,
+    /// An empty behavior list (the component removed): DispenseBehavior.dispense fails and keeps the item.
+    Nothing,
 }
 
 /// A sound a behavior plays on success in place of the click (`DispenseBehavior.playSuccessSound`).
@@ -106,7 +107,35 @@ impl Done {
     }
 }
 
+/// A patched dispense_behavior naming a vanilla entry whose steps don't depend on the item (26.4
+/// data/minecraft/dispense_behavior). Entries tied to the item (spawn eggs, boats, projectiles...) keep the item's
+/// own behavior.
+fn overridden_behavior(stack: &ItemStack) -> Option<Behavior> {
+    let name = match stack.dispense_behavior_override()? {
+        None => return Some(Behavior::Nothing),
+        Some(name) => name,
+    };
+    let behavior = match name.strip_prefix("minecraft:").unwrap_or(name) {
+        "default" if has_item_tag(stack.item, SULFUR_CUBE_SWALLOWABLE) => Behavior::Swallowable,
+        "default" => Behavior::Default,
+        "equipment" if stack.equippable().is_some() => Behavior::Equipment,
+        "equipment" => Behavior::Default,
+        "glass_bottle" => Behavior::GlassBottle,
+        "glowstone" => Behavior::Glowstone,
+        "shears" => Behavior::Shears,
+        "tnt" => Behavior::Tnt,
+        "flint_and_steel" => Behavior::FlintAndSteel,
+        "honeycomb" => Behavior::Honeycomb,
+        "bone_meal" => Behavior::BoneMeal,
+        _ => return None,
+    };
+    Some(behavior)
+}
+
 fn behavior(stack: &ItemStack) -> Behavior {
+    if let Some(overridden) = overridden_behavior(stack) {
+        return overridden;
+    }
     let items = &*ITEMS;
     match stack.item {
         item if item == items.bucket => return Behavior::EmptyBucket,
@@ -137,7 +166,8 @@ fn behavior(stack: &ItemStack) -> Behavior {
     if has_item_tag(stack.item, SULFUR_CUBE_SWALLOWABLE) {
         return Behavior::Swallowable;
     }
-    if interaction.spawn_egg && stack.component(ENTITY_DATA).is_some() {
+    // The spawn_egg behavior is spawn_mob alone (26.4): an egg without entity_data fails rather than dropping.
+    if interaction.spawn_egg {
         return Behavior::Registered;
     }
     Behavior::Default
@@ -168,6 +198,7 @@ impl Level {
             Behavior::FlintAndSteel => return self.defer_to_entities(source, stack, Reach::Ignite),
             Behavior::Honeycomb => Some(self.dispense_honeycomb(source, stack)),
             Behavior::BoneMeal => self.dispense_bone_meal(source, stack),
+            Behavior::Nothing => Some(Done::failed(stack)),
         };
         let Some(done) = done else {
             return Dispensed::Unported;

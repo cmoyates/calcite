@@ -100,7 +100,9 @@ impl Game {
     }
 
     pub(super) fn lay_turtle_egg(&mut self, level: usize, id: i32, laid: &mob::LaidEgg) {
-        self.play_footstep(level, &laid.sound, BLOCKS, None);
+        if let Some(sound) = &laid.sound {
+            self.play_footstep(level, sound, BLOCKS, None);
+        }
         let egg = Block::from_name(TURTLE_EGG).expect("turtle eggs are vanilla blocks").default_state();
         let state = with(egg, EGGS, &laid.eggs.to_string());
         let source = self.entities[level].get(id).map(super::vibration_source);

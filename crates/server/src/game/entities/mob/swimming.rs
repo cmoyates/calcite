@@ -31,27 +31,23 @@ fn sprints_swimming(entity: &Entity, level: &Level) -> bool {
     }
 }
 
+/// LivingEntity.aiStep jump (26.4): jump in every fluid deeper than the jump threshold (any depth when airborne),
+/// else from the ground.
 pub fn jump(entity: &mut Entity, place: &Place, physique: &Physique) -> Option<Effect> {
-    let threshold = entity.fluid_jump_threshold();
-    let in_lava = entity.in_lava();
-    let height = entity.fluid_height(!in_lava);
-    let in_water = entity.in_water() && height > 0.0;
     let on_ground = entity.body.on_ground;
-    let shallow_lava = entity.fluid_height(false) <= threshold;
+    let threshold = if on_ground { entity.fluid_jump_threshold() } else { 0.0 };
+    let in_water = entity.fluid_height(true) > threshold;
+    let in_lava = entity.fluid_height(false) > threshold;
     let living = &mut mob_mut(&mut entity.behavior).living;
     if !living.jumping {
         living.no_jump_delay = 0;
         return None;
     }
-    if in_water && !(on_ground && height <= threshold) {
-        jump_in_liquid(entity, false);
+    if in_water || in_lava {
+        jump_in_liquid(entity, in_lava && !in_water);
         return None;
     }
-    if in_lava && !(on_ground && shallow_lava) {
-        jump_in_liquid(entity, true);
-        return None;
-    }
-    if (on_ground || in_water && height <= threshold) && living.no_jump_delay == 0 {
+    if on_ground && living.no_jump_delay == 0 {
         living.no_jump_delay = JUMP_DELAY;
         if super::sniffer::is_sniffer(entity) {
             super::sniffer::jump_from_ground(entity, place, physique);
@@ -65,8 +61,9 @@ pub fn jump(entity: &mut Entity, place: &Place, physique: &Physique) -> Option<E
     None
 }
 
-fn jump_in_liquid(entity: &mut Entity, lava: bool) {
-    if lava && super::hostile::cube_jump_in_lava(entity) {
+/// Mob.jumpInLiquid; MagmaCube hops only when lava is the one fluid to jump in.
+fn jump_in_liquid(entity: &mut Entity, lava_only: bool) {
+    if lava_only && super::hostile::cube_jump_in_lava(entity) {
         return;
     }
     entity.body.delta[Y] += if super::fauna::is_bee(entity) {

@@ -4,7 +4,9 @@ use super::super::text::Text;
 use super::super::{Game, Listener};
 use super::arguments::{entity, learnable_recipe, learnable_recipes};
 use super::message::{CommandError, failure_owned};
+use super::suggestions::{Builder, Suggester, suggest_resources};
 use super::{Ctx, Executor};
+use calcite_brigadier::Suggestions;
 
 const TARGETS: &str = "targets";
 const RECIPE: &str = "recipe";
@@ -15,6 +17,18 @@ pub const EXECUTORS: &[(&str, Executor)] = &[
     ("recipe take targets recipe", take_one),
     ("recipe take targets *", take_all),
 ];
+
+/// RecipeCommand.SUGGEST_LEARNABLE_RECIPE (26.4): the server suggests every recipe that is not special.
+pub const SUGGESTERS: &[(&str, Suggester)] = &[
+    ("recipe give targets recipe", suggest_learnable),
+    ("recipe take targets recipe", suggest_learnable),
+];
+
+fn suggest_learnable(_game: &Game, _context: &Ctx, mut builder: Builder) -> Suggestions<super::message::Message> {
+    let data = calcite_data::recipes();
+    suggest_resources(learnable_recipes().into_iter().map(|id| &*data.recipe(id).name), &mut builder, "");
+    builder.build()
+}
 
 #[derive(Clone, Copy)]
 enum Change {

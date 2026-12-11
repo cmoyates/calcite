@@ -88,76 +88,31 @@ fn csv(columns: &[String], rows: impl Iterator<Item = (i32, Vec<f64>)>) -> Strin
     out
 }
 
+/// ServerMetricsSamplersProvider.CpuStats (26.4): per logical cpu load, polled at most every 501 ms.
+/// Oshi's SystemInfoFactory now works on macOS too, so sysinfo stands in for it on every platform.
 struct CpuStats {
-    previous: Vec<Vec<u64>>,
+    system: sysinfo::System,
     current: Vec<f64>,
     polled: Option<Moment>,
 }
 
 impl CpuStats {
     fn new() -> Option<CpuStats> {
-        let previous = platform::cpu_ticks()?;
-        let current = loads_between(&previous)?;
-        Some(CpuStats { previous, current, polled: None })
+        let mut system = sysinfo::System::new().ok()?;
+        system.refresh_cpu_usage();
+        if system.cpus().is_empty() {
+            return None;
+        }
+        let current = vec![0.0; system.cpus().len()];
+        Some(CpuStats { system, current, polled: None })
     }
 
     fn loads(&mut self) -> Vec<f64> {
         if self.polled.is_none_or(|polled| polled.elapsed() > CPU_POLL) {
-            if let Some(current) = loads_between(&self.previous) {
-                self.current = current;
-            }
-            if let Some(previous) = platform::cpu_ticks() {
-                self.previous = previous;
-            }
+            self.system.refresh_cpu_usage();
+            self.current = self.system.cpus().iter().map(|cpu| f64::from(cpu.usage()) / PERCENT).collect();
             self.polled = Some(Moment::now());
         }
         self.current.iter().map(|load| load * PERCENT).collect()
-    }
-}
-
-fn loads_between(old: &[Vec<u64>]) -> Option<Vec<f64>> {
-    let now = platform::cpu_ticks()?;
-    Some(
-        now.iter()
-            .zip(old)
-            .map(|(now, old)| {
-                let total: i64 = now.iter().zip(old).map(|(new, old)| *new as i64 - *old as i64).sum();
-                let idle = platform::idle(now) as i64 - platform::idle(old) as i64;
-                if total > 0 && idle >= 0 { (total - idle) as f64 / total as f64 } else { 0.0 }
-            })
-            .collect(),
-    )
-}
-
-#[cfg(target_os = "linux")]
-mod platform {
-    const STAT: &str = "/proc/stat";
-    const TICK_TYPES: usize = 8;
-    const IDLE: usize = 3;
-    const IO_WAIT: usize = 4;
-
-    pub fn cpu_ticks() -> Option<Vec<Vec<u64>>> {
-        let stat = std::fs::read_to_string(STAT).ok()?;
-        let cpus: Vec<Vec<u64>> = stat
-            .lines()
-            .filter(|line| line.strip_prefix("cpu").is_some_and(|rest| rest.starts_with(|c: char| c.is_ascii_digit())))
-            .map(|line| line.split_whitespace().skip(1).take(TICK_TYPES).filter_map(|value| value.parse().ok()).collect())
-            .collect();
-        (!cpus.is_empty()).then_some(cpus)
-    }
-
-    pub fn idle(ticks: &[u64]) -> u64 {
-        ticks.get(IDLE).copied().unwrap_or(0) + ticks.get(IO_WAIT).copied().unwrap_or(0)
-    }
-}
-
-#[cfg(not(target_os = "linux"))]
-mod platform {
-    pub fn cpu_ticks() -> Option<Vec<Vec<u64>>> {
-        None
-    }
-
-    pub fn idle(_: &[u64]) -> u64 {
-        0
     }
 }

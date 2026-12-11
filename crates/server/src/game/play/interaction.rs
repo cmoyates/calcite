@@ -290,6 +290,10 @@ impl PlayListener {
         !self.under_spawn_protection(shared, pos) && within_border(&shared.world.levels[self.level].border, pos)
     }
 
+    pub fn held_on_cooldown(&self, hand: i32) -> bool {
+        self.item_use.is_on_cooldown(&self.held_in(hand))
+    }
+
     pub fn held_in(&self, hand: i32) -> ItemStack {
         let slot = if hand == OFF_HAND { EquipmentSlot::OffHand } else { EquipmentSlot::MainHand };
         self.inventory

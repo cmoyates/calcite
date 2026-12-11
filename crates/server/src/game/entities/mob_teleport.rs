@@ -72,7 +72,10 @@ fn teleported(entity: &Entity, old: [f64; 3], directional: bool) -> Vec<Effect> 
     ];
     let position = entity.body.position;
     let (sound, source) = if super::mob::is_fox(entity) { (FOX_TELEPORT_SOUND, NEUTRAL) } else { (TELEPORT_SOUND, PLAYERS) };
-    effects.push(Effect::Sound(Footstep { sound: sound_id(sound), volume: 1.0, pitch: 1.0, position }, source));
+    // TeleportRandomlyConsumeEffect (26.4): a silent user makes no sound.
+    if !entity.data.boolean(super::data::SILENT) {
+        effects.push(Effect::Sound(Footstep { sound: sound_id(sound), volume: 1.0, pitch: 1.0, position }, source));
+    }
     if directional {
         let origin = block_pos(old);
         effects.push(Effect::LevelEvent(DIRECTIONAL_PARTICLES, origin, pack_difference(origin, block_pos(entity.body.position))));

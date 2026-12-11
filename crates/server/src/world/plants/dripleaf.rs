@@ -9,6 +9,7 @@ use super::known;
 const FACING: &str = "facing";
 const HALF: &str = "half";
 const LOWER: &str = "lower";
+const UPPER: &str = "upper";
 const WATERLOGGED: &str = "waterlogged";
 const UPDATE_CLIENTS_KNOWN_SHAPE: u32 = 18;
 const HEIGHT: (i32, i32) = (2, 5);
@@ -55,7 +56,17 @@ impl Level {
         (self.block(forward).block() == known().big_dripleaf.block()).then_some(forward)
     }
 
+    /// SmallDripleafBlock.hasOtherHalf (26.4): bone meal needs both halves.
+    pub(super) fn small_dripleaf_whole(&self, state: BlockState, [x, y, z]: Pos) -> bool {
+        let (other_y, other_half) = if value(state, HALF) == Some(LOWER) { (y + 1, UPPER) } else { (y - 1, LOWER) };
+        let other = self.block([x, other_y, z]);
+        other.block() == state.block() && value(other, HALF) == Some(other_half)
+    }
+
     pub(super) fn grow_small_dripleaf(&mut self, state: BlockState, [x, y, z]: Pos) {
+        if !self.small_dripleaf_whole(state, [x, y, z]) {
+            return;
+        }
         if value(state, HALF) != Some(LOWER) {
             let below = self.block([x, y - 1, z]);
             if below.block() == state.block() {

@@ -1,5 +1,5 @@
 use calcite_data::entity_data_ids::CUSHION_DATA_COLOR;
-use calcite_data::{Block, GameEvent, data_serializers};
+use calcite_data::{Block, data_serializers};
 use calcite_nbt::Tag;
 use calcite_data::damage_type_ids::{IN_FIRE, LAVA};
 use calcite_physics::{BooleanOp, CollisionContext, FluidState, collided_along_vector, create, join, outline_shape};
@@ -245,11 +245,8 @@ pub fn hurt(entity: &mut Entity, source: &DamageSource, (entity_drops, mob_grief
     }
     entity.removed = true;
     let mut effects = vec![Effect::Discard];
-    let causer = source.causing.as_ref().map(|causing| causing.uuid);
-    effects.push(match causer {
-        Some(uuid) => Effect::OwnerGameEvent(GameEvent::named(ENTITY_DIE), entity.body.position, Some(uuid)),
-        None => game_event(entity, ENTITY_DIE),
-    });
+    // Entity.kill (26.4): ENTITY_DIE comes from the entity itself.
+    effects.push(game_event(entity, ENTITY_DIE));
     let infinite = source.causing.as_ref().is_some_and(|culprit| culprit.player && culprit.creative);
     effects.extend(drop_item(entity, infinite, entity_drops, false));
     Some(effects)
@@ -267,7 +264,8 @@ pub fn drop_item(entity: &Entity, infinite: bool, entity_drops: bool, struck: bo
 
 pub fn thunder_hit(entity: &mut Entity, bolt: u128, entity_drops: bool) -> Vec<Effect> {
     entity.removed = true;
-    let mut effects = vec![Effect::Discard, Effect::OwnerGameEvent(GameEvent::named(ENTITY_DIE), entity.body.position, Some(bolt))];
+    let _ = bolt;
+    let mut effects = vec![Effect::Discard, game_event(entity, ENTITY_DIE)];
     effects.extend(drop_item(entity, false, entity_drops, true));
     effects
 }

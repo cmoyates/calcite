@@ -34,6 +34,7 @@ const DYE: &str = "minecraft:dye";
 const SHEARING_TABLE: &str = "minecraft:shearing/sheep";
 const SHEAR_SOUND: &str = "minecraft:entity.sheep.shear";
 const DYE_SOUND: &str = "minecraft:item.dye.use";
+const WOOL_DYES: &str = "minecraft:sheep_wool_dyes";
 const AMBIENT: &str = "minecraft:entity.sheep.ambient";
 const HURT: &str = "minecraft:entity.sheep.hurt";
 const DEATH: &str = "minecraft:entity.sheep.death";
@@ -216,20 +217,26 @@ pub fn shear_effects(entity: &Entity, source: i32, tool: &ItemStack) -> Vec<Effe
 }
 
 pub fn dye(entity: &mut Entity, player: &Interactor) -> Option<Interacted> {
-    let dye_item = calcite_data::item_interaction(player.held.item).sign_applicator == calcite_data::SignApplicator::Dye;
-    if player.held.is_empty() || !dye_item || sheared(&entity.data) {
+    // Sheep.mobInteract (26.4): the #sheep_wool_dyes tag picks the dyes.
+    if player.held.is_empty() || !in_item_tag(player.held.item, WOOL_DYES) || sheared(&entity.data) {
         return None;
     }
+    // A wool dye without a dye component, or of the sheep's color, is CONSUME (26.4), not PASS.
+    let consumed = || Some(Interacted { swing: Some(Swing::Silent), held: Held::Kept, effects: Vec::new() });
     let Some(Value::Enum(dye)) = player.held.component(DYE) else {
-        return None;
+        return consumed();
     };
     let dye = usize::from(*dye);
     if dye == color(&entity.data) {
-        return None;
+        return consumed();
     }
-    let heard = Heard { sound: use_sound(DYE_SOUND, entity.body.position), source: PLAYERS, entity: true, except: Some(player.uuid) };
     set_color(&mut entity.data, dye);
-    Some(Interacted { swing: Some(Swing::Predicted), held: Held::Consumed, effects: vec![Effect::Heard(heard)] })
+    Some(Interacted { swing: Some(Swing::Predicted), held: Held::Consumed, effects: vec![dye_sound(entity, Some(player.uuid))] })
+}
+
+/// `level.playSound(except, entity, DYE_USE, PLAYERS)`: sheep, wolf and cat dyeing (26.4).
+pub(super) fn dye_sound(entity: &Entity, except: Option<u128>) -> Effect {
+    Effect::Heard(Heard { sound: use_sound(DYE_SOUND, entity.body.position), source: PLAYERS, entity: true, except })
 }
 
 fn dye_of(stack: &ItemStack) -> Option<usize> {

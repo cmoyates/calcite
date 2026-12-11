@@ -5,7 +5,9 @@ use calcite_java::uuid::uuid_to_string;
 use calcite_physics::{CollidingEntity, CollisionContext};
 
 use super::Source;
-use crate::game::Game;
+use calcite_protocol::play;
+
+use crate::game::{Game, send};
 use crate::game::entities::{Behavior, Member, mob};
 use crate::game::entities::projectile::{NewOwner, redirectable, set_owner};
 use crate::game::play::DamageSource;
@@ -24,7 +26,8 @@ struct Target {
     context: CollisionContext,
     origin: [f64; 3],
     knockback_resistance: f64,
-    shown_knockback: bool,
+    /// Entity.isPushedByExplosions (26.4): not a passenger; a player also not a spectator nor flying in creative.
+    pushed: bool,
     flying: bool,
     team: Option<String>,
 }
@@ -76,7 +79,7 @@ impl Game {
                         context: player.collision_context(),
                         origin: [x, blasted.eye_y, z],
                         knockback_resistance: blasted.knockback_resistance,
-                        shown_knockback: blasted.shown_knockback,
+                        pushed: blasted.shown_knockback && player.vehicle().is_none(),
                         flying: blasted.flying,
                         team: self.scoreboard.team_of(player.profile_name()).map(|team| team.name.clone()),
                     });
@@ -103,7 +106,7 @@ impl Game {
                         context: entity.collision_context(),
                         origin,
                         knockback_resistance,
-                        shown_knockback: false,
+                        pushed: entity.vehicle.is_none(),
                         flying: false,
                         team: self.entity_team(entity).map(|team| team.name.clone()),
                     });
@@ -118,7 +121,7 @@ impl Game {
                 context: CollisionContext::of(CollidingEntity::new(), false, part.position[1], None),
                 origin: part.eye(),
                 knockback_resistance: 0.0,
-                shown_knockback: false,
+                pushed: true,
                 flying: false,
                 team: None,
             });
@@ -165,10 +168,9 @@ impl Game {
         blast: &Blast,
         source: Option<&Source>,
         (damage, (damages, wind)): (&DamageSource, (bool, Option<f32>)),
-    ) -> Vec<(ConnectionId, [f64; 3])> {
-        let mut knocked = Vec::new();
+    ) {
         if blast.radius < MIN_RADIUS {
-            return knocked;
+            return;
         }
         let reach = f64::from(blast.radius * 2.0);
         let area = Aabb::new(
@@ -202,22 +204,44 @@ impl Game {
             }
             let power = (1.0 - relative) * f64::from(exposure) * f64::from(multiplier) * (1.0 - target.knockback_resistance);
             let knockback = direction.map(|axis| axis * power);
+            // ServerExplosion (26.4): a player-controlled mover gets its knockback as add_entity_motion; the server
+            // pushes it only if it simulates there (a player does, a player-steered mob does not).
             match target.member {
                 Member::Player(connection) => {
+                    self.flush_signals(connection);
+                    if target.pushed
+                        && let Some(player) = self.player(connection)
+                    {
+                        send(&self.peers[&connection].commands, play::add_entity_motion(player.entity_id(), knockback));
+                    }
                     if let Some(player) = self.player_mut(connection) {
-                        player.push_from_explosion(knockback, cause.clone(), blast.thrown_wind_charge);
+                        // A player simulates on the server too (AUTHORITATIVE_SIDE_AND_SERVER): pushed here as well.
+                        if target.pushed {
+                            player.push_from_explosion(knockback);
+                        }
+                        player.on_explosion_hit(cause.clone(), blast.thrown_wind_charge);
                     }
                     self.flush_signals(connection);
-                    if target.shown_knockback {
-                        knocked.push((connection, knockback));
-                    }
                 }
                 Member::Entity(id) => {
-                    self.push_entity(level, id, knockback);
+                    if target.pushed {
+                        match self.controlling_connection(level, id) {
+                            Some(connection) => send(&self.peers[&connection].commands, play::add_entity_motion(id, knockback)),
+                            None => self.push_entity(level, id, knockback),
+                        }
+                    }
                     self.claim_redirectable(level, id, damage);
                 }
             }
         }
-        knocked
+    }
+
+    /// Entity.getControllingPassengerOrSelf as a ServerPlayer: the connection steering this entity.
+    pub(in crate::game) fn controlling_connection(&self, level: usize, id: i32) -> Option<ConnectionId> {
+        let store = &self.entities[level];
+        let entity = store.get(id).filter(|entity| !entity.passengers.is_empty())?;
+        let player_of = |id: i32| store.player_connection(id).and_then(|connection| self.player(connection));
+        let controller = crate::game::entities::controlling::controlling_player(entity, |id| player_of(id).map(|player| player.hand_items()))?;
+        store.player_connection(controller)
     }
 }

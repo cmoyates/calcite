@@ -55,6 +55,8 @@ pub struct Split {
     pub at: [f64; 3],
 }
 
+const BRITTLE_ICE: &str = "minecraft:brittle_ice";
+
 pub fn shulker_of(entity: &Entity) -> Option<&Shulker> {
     match &state(entity)?.kind {
         MobKind::Golem(Golem::Shulker(shulker)) => Some(shulker),
@@ -180,6 +182,13 @@ pub fn tick_end(entity: &mut Entity, store: &Entities, world: &World, level: usi
     }
     if update_peek(entity) {
         peek_changed(entity, effects);
+    }
+    if attach_face(&entity.data) == Direction::Down {
+        let [x, y, z] = entity.body.block_position();
+        let below = [x, y - 1, z];
+        if world.block_state(level, below).block().name() == BRITTLE_ICE {
+            effects.push(Effect::CrackBrittleIce(below));
+        }
     }
 }
 

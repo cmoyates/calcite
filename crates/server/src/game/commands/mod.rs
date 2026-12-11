@@ -236,6 +236,7 @@ const CUSTOM_MODIFIERS: &[(&str, CustomModifier)] = &[
 
 const SUGGESTERS: &[&[(&str, Suggester)]] = &[
     advancement::SUGGESTERS,
+    recipe::SUGGESTERS,
     attribute::SUGGESTERS,
     datapack::SUGGESTERS,
     function::SUGGESTERS,
@@ -292,7 +293,7 @@ impl Commands {
                 CommandNodeKind::Literal => Kind::Literal(node.name.to_owned()),
                 CommandNodeKind::Argument => Kind::Argument {
                     name: node.name.into(),
-                    parser: Parser::from_data(node)?,
+                    parser: Parser::from_data(node, &paths[id])?,
                 },
             };
             let flags = Flags {
@@ -440,8 +441,11 @@ pub fn trim_slash(command: &str) -> &str {
     command.strip_prefix('/').unwrap_or(command)
 }
 
+pub use arguments::collecting_loot;
+
+/// Parses a command to run now: its loot arguments are validated as they are read (ValidationWrapper.Provider.IMMEDIATE).
 pub fn parse_command(source: Source, command: &str) -> Parse<'_> {
-    calcite_brigadier::parse::<Vanilla>(&COMMANDS.tree, StringReader::new(command), source)
+    arguments::validating_loot(|| calcite_brigadier::parse::<Vanilla>(&COMMANDS.tree, StringReader::new(command), source))
 }
 
 pub fn finish_parsing(parse: &Parse, command: &str) -> Result<Chain, CommandError> {
@@ -454,7 +458,8 @@ pub fn finish_parsing(parse: &Parse, command: &str) -> Result<Chain, CommandErro
 }
 
 pub fn parse_line(command: &str, compilation: &Source) -> Result<Chain, CommandError> {
-    let parse = parse_command(Rc::clone(compilation), command);
+    // Functions collect their loot arguments' validation for the whole library (ValidationWrapper.Provider.Collecting).
+    let parse = calcite_brigadier::parse::<Vanilla>(&COMMANDS.tree, StringReader::new(command), Rc::clone(compilation));
     finish_parsing(&parse, command)
 }
 

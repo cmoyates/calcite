@@ -72,7 +72,8 @@ fn owner_interact(entity: &mut Entity, player: &Interactor) -> Interacted {
         if let Some(color) = dye_of(held).filter(|&color| color != cat::collar_color(&entity.data)) {
             cat::set_collar_color(&mut entity.data, color);
             require_persistence(entity);
-            return success(Held::Consumed, Vec::new());
+            // Cat.mobInteract (26.4): the dye sound, to everyone.
+            return success(Held::Consumed, vec![super::super::sheep::dye_sound(entity, None)]);
         }
     } else if !held.is_empty() && cat::is_food(held.item) && health(&entity.data) < state(entity).map_or(0.0, |mob| mob.living.max_health()) {
         feed(entity, held, HEALING_FACTOR, DEFAULT_HEAL);

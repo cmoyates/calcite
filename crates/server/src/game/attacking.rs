@@ -307,7 +307,9 @@ impl Game {
             }
             return Some(blow);
         }
+        let controller = self.controlling_connection(level, target);
         let mut entity = self.entities[level].take(target)?;
+        let old_delta = entity.body.delta;
         let living_health = |entity: &super::entities::Entity| if living { health(&entity.data) } else { 0.0 };
         let old_health = living_health(&entity);
         let mut effects = Vec::new();
@@ -334,6 +336,7 @@ impl Game {
                 entity.push([f64::from(-(x as f32) * shove.power), NON_LIVING_LIFT, f64::from(-(z as f32) * shove.power)]);
             }
         }
+        self.motion_to_controller(controller, target, &mut entity, old_delta);
         let blow = Blow {
             hurt,
             position: entity.body.position,
@@ -428,5 +431,22 @@ impl Game {
             let id = player.entity_id();
             self.send_to_entity_trackers(level, id, packet);
         }
+    }
+}
+
+impl Game {
+    /// Player.causeExtraKnockback (26.4): a hit entity steered by a player sends its new motion to that player
+    /// alone and keeps its old movement on the server.
+    pub(super) fn motion_to_controller(&self, controller: Option<super::ConnectionId>, id: i32, entity: &mut super::entities::Entity, old_delta: [f64; 3]) {
+        let Some(connection) = controller else {
+            return;
+        };
+        if !std::mem::take(&mut entity.sync_velocity) {
+            return;
+        }
+        if let Some(peer) = self.peers.get(&connection) {
+            send(&peer.commands, play::set_entity_motion(id, entity.body.delta));
+        }
+        entity.body.delta = old_delta;
     }
 }

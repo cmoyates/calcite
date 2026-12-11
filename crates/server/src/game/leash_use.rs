@@ -176,7 +176,6 @@ impl Game {
             return true;
         };
         let creative = player.has_infinite_materials();
-        let attacker = player.uuid();
         if !player.may_interact(&self.shared, pos) {
             return true;
         }
@@ -184,7 +183,8 @@ impl Game {
             return false;
         }
         let untied = knot_untied(entity);
-        let died = Effect::OwnerGameEvent(GameEvent::named(ENTITY_DIE), entity.body.position, Some(attacker));
+        // Entity.kill (26.4): ENTITY_DIE comes from the knot itself.
+        let died = game_event(entity, ENTITY_DIE);
         let position = entity.body.position;
         self.apply_entity_effects(level, knot, position, vec![died]);
         self.discard_entity(level, knot);
@@ -203,10 +203,7 @@ impl Game {
             return Some(true);
         }
         let untied = knot_untied(entity);
-        let died = match source.causing.as_ref() {
-            Some(culprit) => Effect::OwnerGameEvent(GameEvent::named(ENTITY_DIE), entity.body.position, Some(culprit.uuid)),
-            None => game_event(entity, ENTITY_DIE),
-        };
+        let died = game_event(entity, ENTITY_DIE);
         let position = entity.body.position;
         self.apply_entity_effects(level, knot, position, vec![died]);
         self.discard_entity(level, knot);

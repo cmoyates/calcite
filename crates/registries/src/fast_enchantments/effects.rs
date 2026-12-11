@@ -180,10 +180,13 @@ fn explode(effect: &Json) -> Option<EntityEffect> {
         radius: values(effect, "radius"),
         create_fire: flag("create_fire"),
         interaction: interaction(effect),
-        small_particle: particle(get(effect, "small_particle")?),
-        large_particle: particle(get(effect, "large_particle")?),
+        small_particle: get(effect, "small_particle").map(particle),
+        large_particle: get(effect, "large_particle").map(particle),
         block_particles: leak(get(effect, "block_particles").map_or(&[][..], list).iter().filter_map(block_particle).collect()),
-        sound: sound_holder(get(effect, "sound")?)?,
+        sound: match get(effect, "sound") {
+            Some(sound) => Some(sound_holder(sound)?),
+            None => None,
+        },
     }))
 }
 

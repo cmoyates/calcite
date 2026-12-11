@@ -58,7 +58,8 @@ pub enum Storage {
 pub enum Kind {
     Inventory,
     Crafting(Pos),
-    Chest { rows: usize, storage: Storage },
+    /// `jukebox`: ChestBlockEntity.createMenu (26.4) opens a JukeboxMenu over a jukebox below.
+    Chest { rows: usize, storage: Storage, jukebox: Option<Pos> },
     ShulkerBox(Pos),
     Dispenser(Pos),
     Hopper(Pos),
@@ -197,6 +198,7 @@ impl Kind {
         let name = match self {
             Kind::Inventory => return -1,
             Kind::Crafting(_) => "minecraft:crafting",
+            Kind::Chest { jukebox: Some(_), .. } => "minecraft:jukebox",
             Kind::Chest { rows, .. } => match rows {
                 1 => "minecraft:generic_9x1",
                 2 => "minecraft:generic_9x2",

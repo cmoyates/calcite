@@ -11,7 +11,7 @@ use super::{Acting, GearChange, Menu, present};
 use super::super::chatting::Followup;
 use super::super::scores::Scores;
 use crate::game::{Shared, send};
-use crate::game::sounds::PlacedSound;
+use crate::game::sounds::{PlacedSound, default_saddle_sound};
 use crate::world::containers::MountFacts;
 
 const GEAR_SLOTS: usize = 2;
@@ -99,12 +99,12 @@ impl PlayListener {
         let equippable = new.and_then(ItemStack::equippable);
         let equipped = equippable.is_some();
         let sounded = !mount.silent && equippable.as_ref().is_some_and(|equippable| equippable.slot == slot);
-        if let Some(equippable) = equippable.filter(|_| sounded) {
+        if let Some(own) = equippable.filter(|_| sounded).and_then(|equippable| equippable.sound) {
             let position = acting.world_level().entity_chest(id).map_or([0.0; 3], |chest| chest.position);
             let seed = acting.world_level().sound_seeds.borrow_mut().next_long();
             let sound = Sound { source: mount.source, position, volume: EQUIP_VOLUME, pitch: EQUIP_PITCH, seed };
-            let (packet, range) = match (slot, equippable.sound) {
-                (EquipmentSlot::Saddle, _) => (play::sound(mount.saddle_sound as i32, &sound), None),
+            let (packet, range) = match (slot, own) {
+                (EquipmentSlot::Saddle, own) if default_saddle_sound(&own) => (play::sound(mount.saddle_sound as i32, &sound), None),
                 (_, EquipSound::Registered(event)) => (play::sound(event as i32, &sound), None),
                 (_, EquipSound::Direct(name, range)) => (play::direct_sound(name, range, &sound).expect("an identifier fits a sound packet"), range),
             };

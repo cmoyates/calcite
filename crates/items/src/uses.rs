@@ -2,6 +2,7 @@ use crate::components::id_of;
 use crate::stack::ItemStack;
 use crate::value::Value;
 
+const DISPENSE_BEHAVIOR: &str = "minecraft:dispense_behavior";
 const CONSUMABLE: &str = "minecraft:consumable";
 const DEATH_PROTECTION: &str = "minecraft:death_protection";
 const FOOD: &str = "minecraft:food";
@@ -55,7 +56,7 @@ pub enum SoundRef<'a> {
 pub struct Consumable<'a> {
     pub consume_seconds: f32,
     pub animation: u16,
-    pub sound: SoundRef<'a>,
+    pub sound: Option<SoundRef<'a>>,
     pub has_consume_particles: bool,
     pub effects: &'a [Value],
 }
@@ -281,7 +282,7 @@ impl ItemStack {
                 Value::Enum(animation) => *animation,
                 _ => unreachable!("an animation is an enum"),
             },
-            sound: sound_ref(value.field(2)),
+            sound: optional_sound(value.field(2)),
             has_consume_particles: boolean(value.field(3)),
             effects: match value.field(4) {
                 Value::List(effects) => effects,
@@ -370,6 +371,17 @@ impl ItemStack {
             }
         }
         listeners
+    }
+
+    /// How this stack's patch overrides its dispense_behavior: `Some(None)` when it removes the component
+    /// (the dispenser then has nothing to run), `Some(Some(id))` when it names a registry entry. `None` when the
+    /// patch leaves the prototype in place or holds an inline list.
+    pub fn dispense_behavior_override(&self) -> Option<Option<&str>> {
+        match self.patch.get(id_of(DISPENSE_BEHAVIOR).expect("vanilla has this component"))? {
+            None => Some(None),
+            Some(Value::Nbt(calcite_nbt::Tag::String(name))) => Some(Some(name.as_str())),
+            Some(_) => None,
+        }
     }
 
     pub fn block_transformer(&self) -> Option<u32> {

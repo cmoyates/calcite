@@ -7,7 +7,12 @@ use calcite_world::ChunkStorage;
 const LEVELS: [&str; 3] = ["overworld", "the_nether", "the_end"];
 const REGION_SIZE: i32 = 32;
 const MASKED: &str = "masked";
-const TIMED: [&str; 6] = ["UUID", "Age", "Time", "EggLayTime", "LastGossipDecay", "anger_end_time"];
+/// Counters that run on wall-clock ticks until the save (unfrozen scenarios, entities killed just before stopping).
+/// boost_time_total is drawn from the steered mob's unseeded random (ItemBasedSteering.onSynced).
+const TIMED: [&str; 9] = ["UUID", "Age", "Time", "EggLayTime", "LastGossipDecay", "anger_end_time", "boost_time", "boost_time_total", "DeathTime"];
+const DEATH_TIME: &str = "DeathTime";
+/// A dying entity's hurt flash runs out on the same clock as its DeathTime.
+const DYING_TIMED: [&str; 1] = ["HurtTime"];
 const THROWN: [&str; 2] = ["minecraft:item", "minecraft:experience_orb"];
 const ENTITIES: &str = "Entities";
 const THROWN_RANDOM: [&str; 3] = ["Motion", "Pos", "Rotation"];
@@ -103,6 +108,7 @@ fn take_thrown(chunk: &mut Compound, thrown: &mut Vec<String>) -> bool {
 fn mask_random(compound: &mut Compound) {
     let thrown = compound.string("id").is_some_and(|id| THROWN.contains(&id));
     let finalized = compound.get(ATTRIBUTES).is_some_and(|attributes| format!("{attributes:?}").contains(RANDOM_SPAWN_BONUS));
+    let dying = matches!(compound.get(DEATH_TIME), Some(Tag::Short(ticks)) if *ticks > 0);
     if compound.string("id") == Some(RANDOM_SPAWN_BONUS) {
         compound.insert(AMOUNT.to_owned(), Tag::String(MASKED.to_owned()));
     }
@@ -112,7 +118,9 @@ fn mask_random(compound: &mut Compound) {
             continue;
         };
         match value {
-            _ if TIMED.contains(&key.as_str()) || finalized && SPAWN_RANDOM.contains(&key.as_str()) => *value = Tag::String(MASKED.to_owned()),
+            _ if TIMED.contains(&key.as_str()) || finalized && SPAWN_RANDOM.contains(&key.as_str()) || dying && DYING_TIMED.contains(&key.as_str()) => {
+                *value = Tag::String(MASKED.to_owned());
+            }
             _ if thrown && THROWN_RANDOM.contains(&key.as_str()) => *value = Tag::String(MASKED.to_owned()),
             _ if key == BRAIN => mask_memories(value, finalized),
             Tag::Compound(inner) => mask_random(inner),

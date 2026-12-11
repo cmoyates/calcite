@@ -188,6 +188,14 @@ pub fn set_entity_motion(id: i32, movement: [f64; 3]) -> Vec<u8> {
     packet.finish()
 }
 
+/// ClientboundAddEntityMotionPacket (26.4): an impulse added to the client's own motion (explosion knockback).
+pub fn add_entity_motion(id: i32, impulse: [f64; 3]) -> Vec<u8> {
+    let mut packet = PacketWriter::new(clientbound::ADD_ENTITY_MOTION);
+    packet.varint(id);
+    write_lp_vec3(&mut packet, impulse);
+    packet.finish()
+}
+
 pub fn projectile_power(id: i32, power: f64) -> Vec<u8> {
     let mut packet = PacketWriter::new(clientbound::PROJECTILE_POWER);
     packet.varint(id);

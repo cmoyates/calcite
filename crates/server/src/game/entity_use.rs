@@ -23,6 +23,10 @@ impl Game {
         let Some(player) = self.player(origin) else {
             return;
         };
+        // Player.interactOn (26.4): a held item on cooldown makes the interaction PASS.
+        if !player.is_spectator() && player.held_on_cooldown(request.hand) {
+            return;
+        }
         let level = player.level_index();
         let target_player = self.in_game().find(|(_, other)| other.level_index() == level && other.entity_id() == request.entity).map(|(id, _)| id);
         if let Some(target) = target_player {

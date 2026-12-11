@@ -1,10 +1,9 @@
-use calcite_data::{GameEvent, entity_type_id};
+use calcite_data::GameEvent;
 use calcite_items::ItemStack;
 
 use super::super::PlayListener;
 use super::{Held, Swing, UseOrigin, UseResult};
 use crate::game::entities::create_entity;
-use crate::game::play::breaking::item_name;
 use crate::physics::no_collision_for;
 use crate::world::clip::ClipFluid;
 use crate::world::game_events::Context;
@@ -21,7 +20,9 @@ impl PlayListener {
         if origin.pickables.iter().any(|area| area.contains(eye)) {
             return UseResult::Pass;
         }
-        let Some(mut boat) = entity_type_id(item_name(stack.item)).and_then(|kind| create_entity(kind, 0)) else {
+        // BoatItem.getBoat (26.4): the type comes from the stack's entity_data and must be a boat.
+        let boat = crate::game::spawn_eggs::egg_type(stack).and_then(|kind| create_entity(kind, 0));
+        let Some(mut boat) = boat.filter(|boat| matches!(boat.behavior, crate::game::entities::Behavior::Boat(_))) else {
             return UseResult::Fail;
         };
         boat.body.position = hit.location;

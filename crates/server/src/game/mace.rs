@@ -83,7 +83,14 @@ impl Game {
         } else {
             AIR_SOUND
         };
-        self.play_sound(level, &SoundEvent { name: sound, source }, smasher.position, 1.0, 1.0);
+        // MaceItem.hurtEnemy (26.4): a silent smasher makes no smash sound.
+        let silent = match smasher.member {
+            Member::Player(origin) => self.player(origin).is_some_and(|player| player.silent()),
+            Member::Entity(id) => self.entities[level].get(id).is_some_and(|entity| entity.silent()),
+        };
+        if !silent {
+            self.play_sound(level, &SoundEvent { name: sound, source }, smasher.position, 1.0, 1.0);
+        }
         self.mace_knockback(smasher.member, level, victim, heavy);
     }
 

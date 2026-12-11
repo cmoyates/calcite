@@ -74,10 +74,9 @@ impl Level {
         };
         let items = container.items.clone();
         let Some(slot) = self.random_slot(&items) else {
+            // DispenserBlock.dispenseFrom (26.4): droppers share it, so they activate too.
             self.level_event(DISPENSE_FAILED, pos, 0);
-            if !dropper {
-                self.block_game_event(BLOCK_ACTIVATE, pos, Context::of(None, Some(state)));
-            }
+            self.block_game_event(BLOCK_ACTIVATE, pos, Context::of(None, Some(state)));
             return;
         };
         let Some(stack) = items[slot].clone() else {

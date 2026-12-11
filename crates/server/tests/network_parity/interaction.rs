@@ -12,7 +12,12 @@ pub const OFF_HAND: i32 = 1;
 pub const SPAWN_AWAY: &str = "setworldspawn -100 -60 -100";
 pub const SETUP: &[&str] = &["gamerule random_tick_speed 0", SPAWN_AWAY];
 const TOP_CENTER: [f32; 3] = [0.5, 1.0, 0.5];
-const RANDOM_PITCH_SOUNDS: [&str; 83] = [
+const RANDOM_PITCH_SOUNDS: [&str; 87] = [
+    // 26.4 dispense behaviors: shoot_projectile's trapezoid pitch, EquipChestBehavior's level-random pitch.
+    "minecraft:entity.blaze.shoot",
+    "minecraft:entity.llama.chest",
+    "minecraft:entity.donkey.chest",
+    "minecraft:entity.mule.chest",
     "minecraft:entity.turtle.egg_break",
     "minecraft:entity.fish.swim",
     "minecraft:entity.generic.swim",

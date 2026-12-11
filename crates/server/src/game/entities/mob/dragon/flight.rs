@@ -23,7 +23,8 @@ const FLAP_SCALE: f32 = 10.0;
 const CRYSTAL_CHANCE: i32 = 10;
 const CRYSTAL_REACH: f64 = 32.0;
 const HEAL_INTERVAL: i32 = 10;
-const LIFT: f64 = 0.01;
+/// EnderDragon.aiStep (26.4): ydd * 0.1 (was 0.01).
+const LIFT: f64 = 0.1;
 const ALIGN_BIAS: f32 = 0.5;
 const ALIGN_SCALE: f32 = 1.5;
 const TURN_LIMIT: f32 = 50.0;

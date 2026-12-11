@@ -65,7 +65,7 @@ pub struct Struck {
 
 struct Thought {
     bred: Option<Breeding>,
-    controller: Option<[f32; 2]>,
+    controller: Option<([f32; 2], u8)>,
     travels: bool,
     dead: bool,
     halted: bool,
@@ -519,13 +519,13 @@ fn act_step(entity: &mut Entity, crowd: &Crowd, (players, keepers, strays): (&[P
     let physique = physique.gliding_by_flag(super::gliding::gliding(&entity.data));
     entity.body.reset_fall_while_floating(&physique);
     match controller {
-        Some(rotation) if !dead => {
+        Some((rotation, input)) if !dead => {
             if super::equine::camel_refuses_to_move(entity, world.levels[level].game_time()) {
                 super::equine::hold_camel_rotation(entity);
             } else if !super::nautilus::tick_ridden(entity, rotation) && !super::happy_ghast_life::tick_ridden(entity, rotation) {
                 super::pig::tick_ridden(entity, rotation);
             }
-            super::equine::tick_ridden(entity);
+            super::equine::tick_ridden(entity, input);
             entity.body.delta = [0.0; 3];
         }
         Some(_) => {}
@@ -619,10 +619,11 @@ fn act_step(entity: &mut Entity, crowd: &Crowd, (players, keepers, strays): (&[P
     bred
 }
 
-fn controller_rotation(entity: &Entity, players: &[PlayerGlimpse]) -> Option<[f32; 2]> {
+/// The controlling player's rotation and last client input flags.
+fn controller_rotation(entity: &Entity, players: &[PlayerGlimpse]) -> Option<([f32; 2], u8)> {
     let glimpse = |id: i32| players.iter().find(|player| player.glimpse.id == id);
     let controller = crate::game::entities::controlling::controlling_player(entity, |id| glimpse(id).map(|player| player.hands))?;
-    glimpse(controller).map(|player| player.glimpse.rotation)
+    glimpse(controller).map(|player| (player.glimpse.rotation, player.input))
 }
 
 pub(super) fn carries_mob(entity: &Entity, store: &Entities) -> bool {

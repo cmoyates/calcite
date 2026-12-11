@@ -169,7 +169,8 @@ impl Entity {
     }
 
     pub fn can_freeze(&self) -> bool {
-        if calcite_data::freeze_immune(self.kind) || mob::never_freezes(self.kind) || mob::sulfur_swallowed(self) {
+        // 26.4: #immune_to_freezing (now every undead, so no skeleton override) and nothing burning.
+        if calcite_data::freeze_immune(self.kind) || mob::sulfur_swallowed(self) || self.on_fire() {
             return false;
         }
         !self.wearing_freeze_immune_wearables()
@@ -187,7 +188,7 @@ impl Entity {
         })
     }
 
-    /// Zombie freezingTracker affliction (26.4): in powder snow without freeze-immune wearables.
+    /// Zombie and skeleton freezingTracker affliction (26.4): in powder snow without freeze-immune wearables.
     pub fn freezing_in_powder_snow(&self) -> bool {
         self.in_powder_snow && !self.wearing_freeze_immune_wearables()
     }
@@ -342,6 +343,10 @@ impl Insider for EntityInsider<'_> {
 
     fn silent(&self) -> bool {
         self.entity.data.boolean(SILENT)
+    }
+
+    fn extinguish_sound_cooldown(&mut self) -> &mut i32 {
+        &mut self.entity.extinguish_sound_cooldown
     }
 
     fn fall_distance_multiplier(&self) -> f32 {

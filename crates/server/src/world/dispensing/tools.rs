@@ -1,13 +1,12 @@
 use crate::world::block_entities::ReleaseStatus;
 use std::sync::LazyLock;
 
-use super::super::game_events::{BLOCK_CHANGE, Context};
-use calcite_data::waxed_block;
+use super::super::game_events::Context;
 use calcite_items::ItemStack;
 
 use super::super::Level;
 use crate::game::enchanted_conditions::tool_checks;
-use super::super::blocks::{UPDATE_ALL, named, sound_event};
+use super::super::blocks::{named, sound_event};
 use super::super::interaction::value;
 use super::Source;
 use super::behaviors::Done;
@@ -16,17 +15,18 @@ use super::fluids::full_hive;
 const HARVEST: &str = "minecraft:harvest/beehive";
 const CHARGES: &str = "charges";
 const MAX_CHARGES: &str = "4";
-const WAX_ON_EVENT: i32 = 3003;
 
 const SHEAR: &str = "minecraft:shear";
 static RESPAWN_ANCHOR: LazyLock<calcite_data::Block> = LazyLock::new(|| named("minecraft:respawn_anchor"));
 static SHEAR_SOUND: LazyLock<u32> = LazyLock::new(|| sound_event("minecraft:block.beehive.shear"));
-static WAX_ON_SOUND: LazyLock<u32> = LazyLock::new(|| sound_event("minecraft:item.honeycomb.wax_on"));
 
 pub(super) enum Sheared {
     Hive(Done),
     Elsewhere(ItemStack),
 }
+
+const BLOCK_TRANSFORMERS: &str = "minecraft:block_transformer";
+const HONEYCOMB_TRANSFORMER: &str = "minecraft:honeycomb";
 
 impl Level {
     /// ChargeRespawnAnchorDispenseBehavior: `Err` hands glowstone on to equip_sulfur_cube, drop_item.
@@ -72,17 +72,9 @@ impl Level {
     }
 
     pub(super) fn dispense_honeycomb(&mut self, source: Source, mut stack: ItemStack) -> Done {
-        let target = source.target();
-        let state = self.block(target);
-        let Some(waxed) = waxed_block(state.block()).map(|block| block.default_state().with_properties_of(state)) else {
-            return Done::ok(self.spit(source, stack));
-        };
-        // BlockTransformer.transformBlock (26.4): consume, set, sound, particle event, then BLOCK_CHANGE.
-        stack.count -= 1;
-        self.set_block(target, waxed, UPDATE_ALL);
-        self.play_sound(*WAX_ON_SOUND, target, 1.0, 1.0);
-        self.level_event(WAX_ON_EVENT, target, 0);
-        self.block_game_event(BLOCK_CHANGE, target, Context::of(None, Some(waxed)));
-        Done::ok(stack)
+        // transform_block with the fixed minecraft:honeycomb transformer (not the stack's own), then drop_item (26.4).
+        let transformed = calcite_data::entry_id(BLOCK_TRANSFORMERS, HONEYCOMB_TRANSFORMER)
+            .is_some_and(|transformer| crate::game::dispense_transform(self, transformer, source.target(), source.facing.opposite(), &mut stack));
+        if transformed { Done::ok(stack) } else { Done::ok(self.spit(source, stack)) }
     }
 }

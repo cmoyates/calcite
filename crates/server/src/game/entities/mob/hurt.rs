@@ -1,3 +1,4 @@
+use crate::game::entities::data::SILENT;
 use calcite_data::attribute_ids::{ARMOR, ARMOR_TOUGHNESS, KNOCKBACK_RESISTANCE};
 use calcite_data::damage_tags::{
     BYPASSES_ARMOR, BYPASSES_COOLDOWN, BYPASSES_EFFECTS, BYPASSES_INVULNERABILITY, BYPASSES_RESISTANCE, DAMAGES_HELMET, IS_FALL,
@@ -181,7 +182,7 @@ fn hurt_living(entity: &mut Entity, source: &DamageSource, amount: f32, place: &
     let shielded = apply_item_blocking(entity, source, damage, place, effects);
     let blocked_amount = shielded.as_ref().map_or(0.0, |shielded| shielded.amount);
     damage -= blocked_amount;
-    let blocked = blocked_amount > 0.0;
+    let blocked = shielded.is_some();
     if source.is(IS_FREEZING) && in_entity_tag(entity.kind, FREEZE_HURTS_EXTRA) {
         damage *= FREEZE_MULTIPLIER;
     }
@@ -241,7 +242,7 @@ fn hurt_living(entity: &mut Entity, source: &DamageSource, amount: f32, place: &
             if full {
                 let Entity { data, random, behavior, .. } = entity;
                 effects.extend(mob_mut(behavior).make_sound(data, random, position, Voice::Death));
-                effects.extend(secondary_hurt_sound(source, position.0));
+                effects.extend(secondary_hurt_sound(source, position.0, data.boolean(SILENT)));
             }
             die(entity, source, place, effects);
         }
@@ -253,7 +254,7 @@ fn hurt_living(entity: &mut Entity, source: &DamageSource, amount: f32, place: &
         let mob = mob_mut(behavior);
         let armored = super::fauna::armor_absorbs(mob, source);
         effects.extend(mob.make_hurt_sound(data, random, position, armored));
-        effects.extend(secondary_hurt_sound(source, position.0));
+        effects.extend(secondary_hurt_sound(source, position.0, data.boolean(SILENT)));
     }
     let game_time = place.world.levels[place.level].game_time();
     let died = dead_or_dying(entity);
@@ -283,8 +284,9 @@ pub fn brain_hurt_by(ctx: &mut super::view::MobCtx<'_>, attacker: i32) {
     super::nautilus::brain_hurt_by(ctx, attacker);
 }
 
-fn secondary_hurt_sound(source: &DamageSource, position: [f64; 3]) -> Option<Effect> {
-    (source.kind == THORNS.get()).then(|| Effect::Sound(Footstep { sound: sound_id(THORNS_SOUND), volume: 1.0, pitch: 1.0, position }, super::monster::HOSTILE))
+/// LivingEntity.playSecondaryHurtSound (26.4: not for a silent entity).
+fn secondary_hurt_sound(source: &DamageSource, position: [f64; 3], silent: bool) -> Option<Effect> {
+    (!silent && source.kind == THORNS.get()).then(|| Effect::Sound(Footstep { sound: sound_id(THORNS_SOUND), volume: 1.0, pitch: 1.0, position }, super::monster::HOSTILE))
 }
 
 pub(super) fn deal_default_knockback(entity: &mut Entity, source: &DamageSource, damage: f32, effects: &mut Vec<Effect>) {

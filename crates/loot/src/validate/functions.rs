@@ -1,7 +1,7 @@
 use calcite_data::registry;
 use crate::{ContextSource, FunctionKind, ItemEdit, LootFunction, NbtSource};
 
-use super::conditions::optional;
+use super::conditions::can_pass;
 use super::numbers::{float, int};
 use super::tables::entry;
 use super::{ADDITIONAL_COST, ATTACKING_ENTITY, BLOCK_ENTITY, BLOCK_STATE, Checker, MODIFIERS, ORIGIN, Scope, TOOL, target_param};
@@ -44,8 +44,11 @@ pub fn function(checker: &mut Checker<'_>, scope: &Scope, function: &LootFunctio
         });
         return;
     }
+    // LootItemConditionalFunction.validate (26.4): the condition first; the rest only if it can pass.
+    if !can_pass(checker, scope, function.condition.as_deref()) {
+        return;
+    }
     checker.uses(scope, &params(&function.kind));
-    optional(checker, scope, function.condition.as_deref());
     fields(checker, scope, &function.kind);
 }
 

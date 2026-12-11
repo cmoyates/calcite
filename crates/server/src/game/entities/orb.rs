@@ -53,6 +53,8 @@ pub struct OrbState {
     pub count: i32,
     pub value: i32,
     following: Option<Presence>,
+    /// ExperienceOrb.synchronizedRandom (26.4): created with seed 0, reseeded before each lava bounce.
+    synchronized: LegacyRandom,
 }
 
 #[derive(Clone, Copy)]
@@ -76,6 +78,7 @@ impl OrbState {
             count: 1,
             value: 0,
             following: None,
+            synchronized: LegacyRandom::new(0),
         };
         (state, data)
     }
@@ -277,11 +280,15 @@ pub fn tick(entity: &mut Entity, store: &mut Entities, world: &World, level: usi
         entity.apply_gravity(gravity);
     }
     if world.levels[level].fluid(entity.body.block_position()).kind().is_lava() {
-        let random = &mut entity.random;
+        // 26.4: the bounce draws from the synchronized random (uuid LSB ^ game time) and forces a sync.
+        let seed = (entity.uuid as u64 as i64) ^ world.levels[level].game_time();
+        let random = &mut state_mut(entity).synchronized;
+        random.set_seed(seed);
         let mut spread = || f64::from((random.next_float() - random.next_float()) * LAVA_SPREAD);
         let x = spread();
         let z = spread();
         entity.body.delta = [x, LAVA_LIFT, z];
+        entity.body.needs_sync = true;
     }
     let discarded = scan_for_merges(entity, store);
     follow(entity, level, players);
@@ -319,7 +326,8 @@ pub fn tick(entity: &mut Entity, store: &mut Entities, world: &World, level: usi
 fn follow(entity: &mut Entity, level: usize, players: &[Presence]) {
     let position = entity.body.position;
     let distance = |player: &Presence| length_squared([0, 1, 2].map(|axis| player.position[axis] - position[axis]));
-    let mut following = state_mut(entity).following.map(|stale| *players.iter().find(|player| player.id == stale.id && player.life == stale.life).unwrap_or(&stale));
+    // 26.4: a removed player (gone, or respawned as a new life) is no longer followed.
+    let mut following = state_mut(entity).following.and_then(|stale| players.iter().find(|player| player.id == stale.id && player.life == stale.life).copied());
     let keep = following.is_some_and(|player| !player.spectator && distance(&player) <= FOLLOW_RANGE * FOLLOW_RANGE);
     if !keep {
         let mut nearest: Option<(&Presence, f64)> = None;

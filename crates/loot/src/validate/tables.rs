@@ -1,6 +1,6 @@
 use crate::{EntryKind, LootEntry, LootPool, LootTable, NestedTable};
 
-use super::conditions::optional;
+use super::conditions::can_pass;
 use super::functions::modifiers;
 use super::numbers::{float, int};
 use super::{Checker, Scope, TABLES};
@@ -12,8 +12,11 @@ pub fn table(checker: &mut Checker<'_>, scope: &Scope, table: &LootTable) {
     modifiers(checker, scope, &table.modifier);
 }
 
+/// LootPool.validate (26.4): nothing past a condition that can never pass.
 fn pool(checker: &mut Checker<'_>, scope: &Scope, pool: &LootPool) {
-    optional(checker, scope, pool.condition.as_deref());
+    if !can_pass(checker, scope, pool.condition.as_deref()) {
+        return;
+    }
     modifiers(checker, scope, &pool.modifier);
     for (index, found) in pool.entries.iter().enumerate() {
         entry(checker, &scope.indexed("entries", index), found);
@@ -23,8 +26,11 @@ fn pool(checker: &mut Checker<'_>, scope: &Scope, pool: &LootPool) {
 }
 
 pub fn entry(checker: &mut Checker<'_>, scope: &Scope, entry: &LootEntry) {
-    optional(checker, scope, entry.condition.as_deref());
-    modifiers(checker, scope, &entry.modifier);
+    // LootPoolEntryContainer.validate (26.4): a condition that can never pass skips the entry's modifier; then
+    // UniformContainerBase.validate checks the modifier again, condition or not.
+    if can_pass(checker, scope, entry.condition.as_deref()) {
+        modifiers(checker, scope, &entry.modifier);
+    }
     if !matches!(entry.kind, EntryKind::Alternatives(_) | EntryKind::Sequence(_) | EntryKind::Group(_)) {
         modifiers(checker, scope, &entry.modifier);
     }

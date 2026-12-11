@@ -12,10 +12,37 @@ struct ContextSets {
     sets: BTreeMap<String, Vec<String>>,
 }
 
-static SETS: LazyLock<ContextSets> = LazyLock::new(|| {
-    let sets: ContextSets = toml::from_str(CONTEXT).unwrap_or_else(|error| panic!("crates/loot/data/context.toml is broken: {error}"));
-    assert!(sets.sets.contains_key(&sets.default), "crates/loot/data/context.toml names a default set it lacks");
-    sets
+/// A context set: its allowed parameter names and its ContextKeySet.toString.
+struct Set {
+    allowed: Vec<String>,
+    shown: String,
+}
+
+struct Sets {
+    default: String,
+    sets: BTreeMap<String, Set>,
+}
+
+static SETS: LazyLock<Sets> = LazyLock::new(|| {
+    let read: ContextSets = toml::from_str(CONTEXT).unwrap_or_else(|error| panic!("crates/loot/data/context.toml is broken: {error}"));
+    assert!(read.sets.contains_key(&read.default), "crates/loot/data/context.toml names a default set it lacks");
+    let sets = read
+        .sets
+        .into_iter()
+        .map(|(name, params)| {
+            let allowed = params.iter().map(|param| param.trim_start_matches('!').to_owned()).collect();
+            let shown = params
+                .iter()
+                .map(|param| match param.strip_prefix('!') {
+                    Some(required) => format!("!minecraft:{required}"),
+                    None => format!("minecraft:{param}"),
+                })
+                .collect::<Vec<_>>()
+                .join(", ");
+            (name, Set { allowed, shown: format!("[{shown}]") })
+        })
+        .collect();
+    Sets { default: read.default, sets }
 });
 
 pub fn default_set() -> &'static str {
@@ -23,7 +50,12 @@ pub fn default_set() -> &'static str {
 }
 
 pub fn allowed(set: &str) -> &'static [String] {
-    SETS.sets.get(set).map_or(&[], Vec::as_slice)
+    SETS.sets.get(set).map_or(&[], |found| found.allowed.as_slice())
+}
+
+/// ContextKeySet.toString: `[!required, optional]` in builder order.
+pub fn shown(set: &str) -> &'static str {
+    SETS.sets.get(set).map_or("[]", |found| found.shown.as_str())
 }
 
 pub fn table_params(members: &Members) -> Box<str> {

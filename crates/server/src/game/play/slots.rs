@@ -172,6 +172,7 @@ impl PlayListener {
 
     fn equip_sound(&mut self, slot: EquipmentSlot, stack: &ItemStack) -> Option<PlacedSound> {
         let equippable = stack.equippable().filter(|equippable| equippable.slot == slot && !self.entity_data.silent())?;
+        let own = equippable.sound?;
         let sound = Sound {
             source: PLAYERS,
             position: self.position(),
@@ -179,7 +180,7 @@ impl PlayListener {
             pitch: EQUIP_PITCH,
             seed: self.random.next_long(),
         };
-        let (packet, range) = match equippable.sound {
+        let (packet, range) = match own {
             EquipSound::Registered(id) => (play::sound(id as i32, &sound), None),
             EquipSound::Direct(name, range) => (play::direct_sound(name, range, &sound).expect("an identifier fits a sound packet"), range),
         };

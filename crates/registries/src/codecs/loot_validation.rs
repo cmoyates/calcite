@@ -65,10 +65,6 @@ fn positional(attribute: &Value) -> bool {
     calcite_data::environment_attribute(attribute.text()).is_some_and(|data| data.positional)
 }
 
-fn filled(map: &Value) -> bool {
-    matches!(map, Value::Map(entries) if !entries.is_empty())
-}
-
 impl Checker {
     fn report(&self) -> Option<String> {
         if self.problems.is_empty() {
@@ -127,6 +123,8 @@ impl Checker {
         }
     }
 
+    /// LootItemCondition.validate (26.4): conditions report no missing parameters (that became a constant-value
+    /// warning, which never fails a decode); only their nested parts are checked.
     fn condition(&mut self, path: &str, value: &Value) {
         let (index, body) = value.case();
         let kind = CONDITION.case_name(index);
@@ -134,28 +132,13 @@ impl Checker {
         match kind {
             "minecraft:inverted" => self.held(&child("term"), body.at(0), Checker::condition),
             "minecraft:any_of" | "minecraft:all_of" => self.set(&child("terms"), body.at(0), 0, Checker::condition),
-            "minecraft:random_chance_with_enchanted_bonus" => self.uses(path, &["attacking_entity"]),
-            "minecraft:entity_properties" => self.uses(path, &["origin", target_param(body.at(1).text())]),
-            "minecraft:killed_by_player" => self.uses(path, &["last_damage_player"]),
             "minecraft:entity_scores" => {
-                self.uses(path, &[target_param(body.at(1).text())]);
                 if let Value::Map(scores) = body.at(0) {
                     for (name, range) in scores {
                         self.range(&format!("{path}.scores[{}]", name.text()), range, Checker::int);
                     }
                 }
             }
-            "minecraft:match_block" => {
-                let matchers = body.at(3);
-                match body.field(2).is_some() || filled(matchers.at(0)) || filled(matchers.at(1)) {
-                    true => self.uses(path, &["block_state", "block_entity"]),
-                    false => self.uses(path, &["block_state"]),
-                }
-            }
-            "minecraft:match_tool" | "minecraft:table_bonus" => self.uses(path, &["tool"]),
-            "minecraft:survives_explosion" => self.uses(path, &["explosion_radius"]),
-            "minecraft:damage_source_properties" => self.uses(path, &["origin", "damage_source"]),
-            "minecraft:location_check" => self.uses(path, &["origin"]),
             "minecraft:time_check" => self.range(&child("value"), body.at(2), Checker::int),
             "minecraft:int_value_check" => {
                 self.held(&child("value"), body.at(0), Checker::int);
@@ -165,8 +148,6 @@ impl Checker {
                 self.held(&child("value"), body.at(0), Checker::float);
                 self.range(&child("range"), body.at(1), Checker::float);
             }
-            "minecraft:enchantment_active_check" => self.uses(path, &["enchantment_active"]),
-            "minecraft:environment_attribute_check" if positional(body.at(0)) => self.uses(path, &["origin"]),
             _ => {}
         }
     }

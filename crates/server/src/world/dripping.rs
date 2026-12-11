@@ -30,6 +30,8 @@ static LAVA_CAULDRON: LazyLock<Block> = LazyLock::new(|| named("minecraft:lava_c
 struct FluidAbove {
     pos: Pos,
     fluid: FluidType,
+    /// PointedDripstoneBlock.FluidInfo.source (26.4): only a source fills cauldrons (mud counts).
+    source: bool,
     state: BlockState,
 }
 
@@ -56,7 +58,7 @@ impl Level {
         if roll > WATER_TRANSFER || !is_stalactite_start(self, state, pos) {
             return;
         }
-        let Some(above) = self.fluid_above_stalactite(state, pos) else {
+        let Some(above) = self.fluid_above_stalactite(state, pos).filter(|above| above.source) else {
             return;
         };
         let chance = match above.fluid {
@@ -94,12 +96,13 @@ impl Level {
         let root = find_root(self, state, pos, MAX_DRIP_SEARCH)?;
         let above = Direction::Up.relative(root);
         let above_state = self.block(above);
-        let fluid = if above_state.block() == *MUD && !self.block_flag(calcite_data::env_ids::WATER_EVAPORATES, above) {
-            water()
+        let (fluid, source) = if above_state.block() == *MUD && !self.block_flag(calcite_data::env_ids::WATER_EVAPORATES, above) {
+            (water(), true)
         } else {
-            self.fluid(above).kind()
+            let fluid = self.fluid(above);
+            (fluid.kind(), fluid.is_source())
         };
-        Some(FluidAbove { pos: above, fluid, state: above_state })
+        Some(FluidAbove { pos: above, fluid, source, state: above_state })
     }
 
     fn fillable_cauldron_below(&self, tip: Pos, fluid: FluidType) -> Option<Pos> {
@@ -124,6 +127,7 @@ impl Level {
         };
         let Some(fluid) = self
             .fluid_above_stalactite(self.block(stalactite), stalactite)
+            .filter(|above| above.source)
             .map(|above| above.fluid)
             .filter(|&fluid| fills_cauldrons(fluid))
         else {

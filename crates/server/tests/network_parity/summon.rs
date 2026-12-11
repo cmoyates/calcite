@@ -97,8 +97,56 @@ pub fn masked_entity_title(title: &[u8]) -> Option<String> {
     Some(hex(&encoded))
 }
 
+/// A command failure (red text whose `extra` holds the translated message) naming entities by their random
+/// UUIDs: 26.4 failures like `commands.effect.clear.specific.failed.single` name their target.
+fn masked_failure(tag: &mut Tag) -> bool {
+    let Tag::Compound(message) = tag else {
+        return false;
+    };
+    if !matches!(message.get("color"), Some(Tag::String(color)) if color == "red") {
+        return false;
+    }
+    let Some(Tag::List(extra)) = message.get_mut("extra") else {
+        return false;
+    };
+    let mut masked = false;
+    for part in extra.iter_mut() {
+        let Tag::Compound(part) = part else {
+            continue;
+        };
+        if let Some(Tag::List(args)) = part.get_mut("with") {
+            masked |= mask_entity_names(args);
+        }
+    }
+    masked
+}
+
+fn mask_entity_names(args: &mut [Tag]) -> bool {
+    let mut masked = false;
+    for arg in args.iter_mut() {
+        let Tag::Compound(name) = arg else {
+            continue;
+        };
+        let Some(Tag::Compound(hover)) = name.get_mut("hover_event") else {
+            continue;
+        };
+        if !matches!(hover.get("action"), Some(Tag::String(action)) if action == "show_entity") {
+            continue;
+        }
+        hover.insert("uuid".to_owned(), Tag::String(MASKED.to_owned()));
+        name.insert("insertion".to_owned(), Tag::String(MASKED.to_owned()));
+        masked = true;
+    }
+    masked
+}
+
 pub fn masked_summon(chat: &[u8]) -> Option<String> {
     let mut tag = read_any(chat, &mut Accounter::unlimited()).ok()??;
+    if masked_failure(&mut tag) {
+        let mut encoded = Vec::new();
+        write_any(Some(&tag), &mut encoded);
+        return Some(format!("system_chat failure uuid masked {}", hex(&encoded)));
+    }
     let Tag::Compound(message) = &mut tag else {
         return None;
     };

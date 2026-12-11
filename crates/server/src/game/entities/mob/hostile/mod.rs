@@ -84,8 +84,8 @@ pub use enderman_life::hurt as enderman_hurt;
 pub use endermite::Endermite;
 pub use phantom::{Phantom, finalize as finalize_phantom, flapping as phantom_flapping, travel};
 pub use silverfish::Silverfish;
-pub use life::{ai_step, climbing, finalize_skeleton, finalize_spider, ignores_effect, tick_end, tick_start};
-pub use skeleton::{Breed as SkeletonBreed, Skeleton, never_freezes, reassess_weapon_goal, settle_bow_interval, settle_weapon_goal};
+pub use life::{ai_step, climbing, finalize_skeleton, finalize_spider, tick_end, tick_start};
+pub use skeleton::{Breed as SkeletonBreed, Skeleton, reassess_weapon_goal, settle_bow_interval, settle_weapon_goal};
 pub use spider::Spider;
 pub use warden::{
     BLOCKING_DISABLE_SECONDS as WARDEN_BLOCKING_DISABLE_SECONDS, SOUND_VOLUME as WARDEN_SOUND_VOLUME, VIBRATION_RADIUS as WARDEN_VIBRATION_RADIUS, Warden,

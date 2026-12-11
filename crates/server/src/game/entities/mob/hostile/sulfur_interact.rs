@@ -64,6 +64,8 @@ fn ignite(entity: &mut Entity, player: &Interactor) -> Interacted {
     }
     let mut effects = Vec::new();
     prime(entity, false, player.tnt_explodes, &mut effects);
+    let block = entity.body.position.map(|axis| axis.floor() as i32);
+    effects.push(Effect::IgnitionSound(block, held_is(player.held, FLINT_AND_STEEL)));
     let held = Held::SpentThenUsed { worn: held_is(player.held, FLINT_AND_STEEL) };
     Interacted { swing: Some(Swing::Server), held, effects }
 }

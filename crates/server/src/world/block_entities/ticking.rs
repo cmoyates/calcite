@@ -39,6 +39,7 @@ pub enum Ticker {
     Furnace,
     Brewing,
     Jukebox,
+    JukeboxPlaylist,
     Campfire,
     Gateway,
     Vibrations,
@@ -58,6 +59,7 @@ pub enum Ticker {
 fn ticker(kind: u16, state: BlockState) -> Option<Ticker> {
     match type_name(kind) {
         "minecraft:jukebox" if is_true(state, HAS_RECORD) => Some(Ticker::Jukebox),
+        "minecraft:jukebox" if is_true(state, "playlist_mode") => Some(Ticker::JukeboxPlaylist),
         "minecraft:piston" => Some(Ticker::MovingPiston),
         "minecraft:hopper" => Some(Ticker::Hopper),
         "minecraft:shulker_box" => Some(Ticker::ShulkerBox),
@@ -263,6 +265,7 @@ impl Level {
             Ticker::Beacon => self.tick_beacon(pos),
             Ticker::Crafter => self.tick_crafter(pos),
             Ticker::Jukebox => self.tick_jukebox(pos),
+            Ticker::JukeboxPlaylist => self.advance_playlist(pos, false),
             Ticker::Campfire => self.tick_campfire(pos, id),
             Ticker::Gateway => self.tick_gateway(pos),
             Ticker::Vibrations => self.tick_vibrations(pos),

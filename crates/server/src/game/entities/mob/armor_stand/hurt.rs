@@ -13,7 +13,7 @@ use super::super::{MobKind, MobState, loot_facts, mob_mut};
 use super::{ARMOR_STAND, ArmorStand, BREAK_SOUND};
 use crate::game::entities::entity::Entity;
 use crate::game::entities::tick::Effect;
-use crate::game::entities::{ENTITY_DAMAGE, ENTITY_DIE, attributed_event};
+use crate::game::entities::{ENTITY_DAMAGE, attributed_event};
 use crate::game::play::DamageSource;
 use crate::game::play::body::Footstep;
 
@@ -124,10 +124,9 @@ fn cause_damage(entity: &mut Entity, source: &DamageSource, damage: f32, place: 
 pub fn kill(entity: &mut Entity, source: &DamageSource, place: &Place, effects: &mut Vec<Effect>) {
     entity.removed = true;
     effects.push(Effect::Discard);
-    effects.push(match &source.causing {
-        Some(_) => attributed_event(entity, ENTITY_DIE, source),
-        None => death_event(entity, None, place).0,
-    });
+    // ArmorStand.kill (26.4): ENTITY_DIE comes from the stand itself, not the attacker.
+    let _ = source;
+    effects.push(death_event(entity, None, place).0);
 }
 
 fn broken_sound(entity: &Entity) -> Effect {

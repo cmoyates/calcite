@@ -24,9 +24,10 @@ const TURN_DAMPING: f32 = 0.8;
 const ROAR_DURATION: i32 = 40;
 const SCAN: Combat = Combat { range: Some(20.0), line_of_sight: true };
 const CHARGE: Combat = Combat { range: Some(150.0), line_of_sight: true };
-const ARROW_CLASS: &str = "AbstractArrow";
-const WIND_CHARGE_CLASS: &str = "WindCharge";
 const IGNITE_TICKS: i32 = 20;
+
+const DAMAGE_TYPES: &str = "minecraft:damage_type";
+const CANNOT_HURT_PERCHING: &str = "minecraft:cannot_hurt_perching_ender_dragon";
 
 pub fn roar(me: &mut Me, effects: &mut Vec<Effect>) {
     let ticks = me.dragon.phases.attacking_ticks;
@@ -112,12 +113,17 @@ pub fn on_hurt(dragon: &Dragon, source: &DamageSource, damage: f32, effects: &mu
     if !matches!(dragon.phases.current(), Phase::SittingFlaming | Phase::SittingScanning | Phase::SittingAttacking) {
         return damage;
     }
-    let Some(direct) = source.direct.as_ref() else {
-        return damage;
-    };
-    if !calcite_data::entity_is(direct.kind, ARROW_CLASS) && !calcite_data::entity_is(direct.kind, WIND_CHARGE_CLASS) {
+    // AbstractDragonSittingPhase.onHurt (26.4): the #cannot_hurt_perching_ender_dragon damage tag decides,
+    // and a direct entity, when there is one, is set alight.
+    let immune = calcite_data::tags()
+        .get(DAMAGE_TYPES, CANNOT_HURT_PERCHING)
+        .is_some_and(|members| members.iter().any(|&member| member as usize == source.kind));
+    if !immune {
         return damage;
     }
+    let Some(direct) = source.direct.as_ref() else {
+        return 0.0;
+    };
     effects.push(Effect::Dragon(DragonAct::Ignite(direct.entity_id, IGNITE_TICKS)));
     0.0
 }

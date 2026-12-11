@@ -25,6 +25,8 @@ pub struct Timers {
     pub shoulder_sat_at: i64,
     remove_arrow_time: i32,
     remove_stinger_time: i32,
+    /// Entity.extinguishSoundCooldown (26.4).
+    pub extinguish_sound_cooldown: i32,
 }
 
 impl Timers {
@@ -51,6 +53,7 @@ impl Timers {
             shoulder_sat_at: 0,
             remove_arrow_time: 0,
             remove_stinger_time: 0,
+            extinguish_sound_cooldown: 0,
         }
     }
 
@@ -104,6 +107,7 @@ impl Timers {
     }
 
     pub fn tick_base(&mut self, data: &mut EntityData) {
+        self.extinguish_sound_cooldown = self.extinguish_sound_cooldown.saturating_sub(1);
         self.was_in_powder_snow = std::mem::take(&mut self.in_powder_snow);
         if self.fire > 0 {
             self.fire -= 1;

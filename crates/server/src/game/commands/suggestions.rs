@@ -252,13 +252,13 @@ impl Game {
                 suggest_resources(calcite_worldgen::feature::defs::feature_names().iter().copied(), &mut builder, "");
                 builder.build()
             }
-            Parser::LootTable => {
+            Parser::LootTable { .. } => {
                 let tables = calcite_loot::loot_tables();
                 suggest_resources(tables.iter().map(|table| &*table.name), &mut builder, "");
                 builder.build()
             }
-            Parser::IntProvider | Parser::FloatProvider => {
-                let names = calcite_loot::context_provider_names(matches!(parser, Parser::FloatProvider));
+            Parser::IntProvider { .. } | Parser::FloatProvider { .. } => {
+                let names = calcite_loot::context_provider_names(matches!(parser, Parser::FloatProvider { .. }));
                 suggest_resources(names.iter().map(|name| &**name), &mut builder, "");
                 builder.build()
             }

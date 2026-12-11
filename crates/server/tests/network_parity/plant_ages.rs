@@ -29,6 +29,26 @@ fn varlong(reader: &mut Reader) -> Option<i64> {
     None
 }
 
+/// LevelEvent 2001 (block destroyed): its data is the broken state, so a plant head's random age shows there too.
+const DESTROY_BLOCK_EVENT: i32 = 2001;
+
+pub fn masked_destroy(packet: &[u8]) -> Option<String> {
+    let mut reader = Reader::new(packet);
+    let id = reader.varint().ok()?;
+    let event = reader.i32().ok()?;
+    let position = reader.i64().ok()?;
+    let state = reader.i32().ok()?;
+    if id != play_out::LEVEL_EVENT || event != DESTROY_BLOCK_EVENT {
+        return None;
+    }
+    let young = unaged(i64::from(state));
+    (young != i64::from(state)).then(|| format!("level_event {event} {position:x} plant head {young} age masked {}", hex_rest(reader.rest())))
+}
+
+fn hex_rest(bytes: &[u8]) -> String {
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
 pub fn masked(packet: &[u8]) -> Option<Vec<u8>> {
     let mut reader = Reader::new(packet);
     let id = reader.varint().ok()?;

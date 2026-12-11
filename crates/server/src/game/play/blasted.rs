@@ -38,8 +38,13 @@ impl PlayListener {
         std::mem::take(&mut self.inside_outcomes)
     }
 
-    pub fn push_from_explosion(&mut self, knockback: [f64; 3], cause: Option<calcite_loot::EntityFacts>, by_wind_charge: bool) {
+    /// Entity.pushFromExplosion on the server's copy of the player.
+    pub fn push_from_explosion(&mut self, knockback: [f64; 3]) {
         self.movement.body.push(knockback);
+    }
+
+    /// ServerPlayer.onExplosionHit (26.4: the knockback itself goes to the client as add_entity_motion).
+    pub fn on_explosion_hit(&mut self, cause: Option<calcite_loot::EntityFacts>, by_wind_charge: bool) {
         let impact = position_tag(self.movement.body.position);
         self.carried.kept_mut().insert(IMPACT.to_owned(), impact);
         self.falls.blasted_by(cause);

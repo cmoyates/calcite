@@ -35,7 +35,7 @@ use crate::world::registry_entries;
 pub use getters::*;
 pub use item_predicate::suggest_item_predicate;
 pub use item_stack::{ItemInput, create_stack, suggest_item};
-pub use loot_argument::LootArgument;
+pub use loot_argument::{LootArgument, collecting_loot, validating_loot};
 pub use keywords::{ANCHORS, SWING_ANIMATIONS, TEMPLATE_MIRRORS, TEMPLATE_ROTATIONS, heightmap_name};
 pub use particle::{PARTICLE_TYPES, ParticleInput};
 pub use resource_or_tag::{ResourceOrTag, suggest_resource_or_tag};
@@ -81,11 +81,12 @@ pub enum Parser {
     ResourceSelector { registry: &'static str },
     ResourceOrId { registry: &'static str, entries: &'static [&'static str] },
     Feature,
-    LootTable,
+    /// The loot context set each loot argument validates against (ValidationWrapper, 26.4).
+    LootTable { set: &'static str },
     LootPredicate,
     LootModifier,
-    IntProvider,
-    FloatProvider,
+    IntProvider { set: &'static str },
+    FloatProvider { set: &'static str },
     Coordinates(CoordinateType),
     NbtCompound,
     NbtTag,
@@ -158,7 +159,7 @@ pub enum Value {
     Particle(Box<ParticleInput>),
     ResourceOrTag(ResourceOrTag),
     Function { tag: bool, id: String, cache: FunctionCache },
-    Resources(Vec<String>),
+    Resources(resource_selector::Selection),
     Uuid(u128),
     Loot(LootArgument),
     Feature(std::sync::Arc<calcite_registries::value::Value>),
@@ -172,7 +173,7 @@ fn bound<T: std::str::FromStr>(node: &CommandNodeData, key: &str, default: T) ->
 }
 
 impl Parser {
-    pub fn from_data(node: &CommandNodeData) -> Result<Parser, String> {
+    pub fn from_data(node: &CommandNodeData, path: &str) -> Result<Parser, String> {
         Ok(match node.parser {
             // 26.4 renamed the brigadier parsers and split strings into one parser per kind.
             "minecraft:bool" => Parser::Bool,
@@ -282,11 +283,11 @@ impl Parser {
                 None => return Err(unknown_registry(node, DIALOGS)),
             },
             "minecraft:feature" => Parser::Feature,
-            "minecraft:loot_table" => Parser::LootTable,
+            "minecraft:loot_table" => Parser::LootTable { set: loot_argument::table_set(path) },
             "minecraft:loot_predicate" => Parser::LootPredicate,
             "minecraft:loot_modifier" => Parser::LootModifier,
-            "minecraft:context_int_provider" => Parser::IntProvider,
-            "minecraft:context_float_provider" => Parser::FloatProvider,
+            "minecraft:context_int_provider" => Parser::IntProvider { set: loot_argument::compute_set(path) },
+            "minecraft:context_float_provider" => Parser::FloatProvider { set: loot_argument::compute_set(path) },
             "minecraft:function" => Parser::Function,
             other => return Err(format!("{} uses the unknown parser {other}", node.name)),
         })
@@ -316,8 +317,15 @@ impl Parser {
             Parser::Time { min } => Value::Integer(parse_time(reader, *min)?),
             Parser::IntRange => Value::IntRange(bounds::ints(reader)?),
             Parser::FloatRange => Value::FloatRange(bounds::doubles(reader)?),
-            Parser::Identifier | Parser::Dimension | Parser::RecipeKey | Parser::AdvancementKey | Parser::WorldgenKey { .. } => {
-                Value::Identifier(read_identifier(reader)?)
+            Parser::AdvancementKey => Value::Identifier(parse_advancement(reader)?),
+            Parser::RecipeKey => Value::Identifier(parse_recipe(reader)?),
+            Parser::Identifier | Parser::Dimension => Value::Identifier(read_identifier(reader)?),
+            Parser::WorldgenKey { registry } => {
+                let id = read_identifier(reader)?;
+                if !worldgen_keys::exists(registry, &id) {
+                    return Err(failure_at("argument.resource.not_found", vec![string_tag(&id), string_tag(registry)], reader));
+                }
+                Value::Identifier(id)
             }
             Parser::Anchor => Value::Anchor(parse_anchor(reader)?),
             Parser::Swizzle => Value::Axes(parse_swizzle(reader)?),
@@ -333,16 +341,16 @@ impl Parser {
                 resource_or_id::ResourceOrId::Id(id, ()) => Value::Identifier(id),
                 resource_or_id::ResourceOrId::Inline(feature) => Value::Feature(std::sync::Arc::new(feature)),
             },
-            Parser::LootTable => Value::Loot(loot_argument::parse_table(reader)?),
-            Parser::LootPredicate => Value::Loot(loot_argument::parse_predicate(reader)?),
-            Parser::LootModifier => Value::Loot(loot_argument::parse_modifier(reader)?),
-            Parser::IntProvider => Value::Loot(loot_argument::parse_int_provider(reader)?),
-            Parser::FloatProvider => Value::Loot(loot_argument::parse_float_provider(reader)?),
+            Parser::LootTable { set } => Value::Loot(loot_argument::validated(loot_argument::parse_table(reader)?, set)?),
+            Parser::LootPredicate => Value::Loot(loot_argument::validated(loot_argument::parse_predicate(reader)?, loot_argument::PREDICATE_SET)?),
+            Parser::LootModifier => Value::Loot(loot_argument::validated(loot_argument::parse_modifier(reader)?, loot_argument::MODIFIER_SET)?),
+            Parser::IntProvider { set } => Value::Loot(loot_argument::validated(loot_argument::parse_int_provider(reader)?, set)?),
+            Parser::FloatProvider { set } => Value::Loot(loot_argument::validated(loot_argument::parse_float_provider(reader)?, set)?),
             Parser::ResourceOrTag { registry, entries } => {
                 Value::ResourceOrTag(resource_or_tag::parse_resource_or_tag(reader, registry, entries)?)
             }
             Parser::ResourceSelector { registry } => Value::Resources(resource_selector::parse_resource_selector(reader, registry)?),
-            Parser::ResourceOrTagKey { .. } => Value::ResourceOrTag(resource_or_tag::parse_resource_or_tag_key(reader)?),
+            Parser::ResourceOrTagKey { registry } => Value::ResourceOrTag(resource_or_tag::parse_resource_or_tag_key(reader, registry)?),
             Parser::Coordinates(kind) => Value::Coordinates(coordinates::parse(reader, *kind)?),
             Parser::NbtCompound => Value::Nbt(Tag::Compound(parse_compound(reader)?)),
             Parser::NbtTag => Value::Nbt(calcite_snbt::parse(reader)?),
@@ -364,7 +372,7 @@ impl Parser {
             Parser::BlockPredicate => Value::BlockPredicate(Box::new(parse_block_predicate(reader)?)),
             Parser::ItemStack => Value::Item(Box::new(item_stack::parse_item(reader)?)),
             Parser::ItemPredicate => Value::ItemPredicate(Box::new(item_predicate::parse_item_predicate(reader)?)),
-            Parser::SlotSource => Value::SlotSource(slot_source::parse_slot_source(reader)?),
+            Parser::SlotSource => Value::SlotSource(slot_source::validated(slot_source::parse_slot_source(reader)?)?),
             Parser::ItemSlot => Value::Integer(slot_source::parse_item_slot(reader)?),
             Parser::Particle => Value::Particle(Box::new(particle::parse_particle(reader)?)),
             Parser::Function => {
@@ -439,6 +447,26 @@ fn parse_time(reader: &mut StringReader, min: i32) -> Result<i32, CommandError> 
     Ok(ticks as i32)
 }
 
+/// ResourceArgument.parse over the advancement registry (26.4): an unknown id fails while parsing.
+/// ResourceArgument.parse (26.4): an unknown recipe fails at parse time.
+fn parse_recipe(reader: &mut StringReader) -> Result<String, CommandError> {
+    let id = read_identifier(reader)?;
+    if recipes().id_of(&id).is_none() {
+        let arguments = vec![string_tag(&id), string_tag(RECIPES)];
+        return Err(failure_at("argument.resource.not_found", arguments, reader));
+    }
+    Ok(id)
+}
+
+fn parse_advancement(reader: &mut StringReader) -> Result<String, CommandError> {
+    let id = read_identifier(reader)?;
+    if calcite_advancements::advancements().id_of(&id).is_none() {
+        let arguments = vec![string_tag(&id), string_tag(ADVANCEMENTS)];
+        return Err(failure_at("argument.resource.not_found", arguments, reader));
+    }
+    Ok(id)
+}
+
 fn parse_resource(reader: &mut StringReader, registry: &str, entries: &[&str]) -> Result<String, CommandError> {
     let id = read_identifier(reader)?;
     if !entries.contains(&id.as_str()) {
@@ -509,7 +537,8 @@ pub fn learnable_recipe(context: &Ctx, name: &str) -> Result<u16, CommandError> 
     let data = recipes();
     data.id_of(key)
         .filter(|&id| !data.recipe(id).special)
-        .ok_or_else(|| failure("recipe.notFound", vec![string_tag(key)]))
+        // ResourceArgument.getLearnableRecipe (26.4): a special recipe reads as unknown.
+        .ok_or_else(|| failure("argument.resource.not_found", vec![string_tag(key), string_tag(RECIPES)]))
 }
 
 fn parse_uuid_argument(reader: &mut StringReader) -> Result<u128, CommandError> {

@@ -16,15 +16,19 @@ impl Game {
         if self.shared.world.levels[from].name == END {
             self.end_exit(id)
         } else {
-            self.end_entrance()
+            let spectator = self.player(id).is_some_and(PlayListener::is_spectator);
+            self.end_entrance(spectator)
         }
     }
 
-    fn end_entrance(&mut self) -> Option<PortalTravel> {
+    fn end_entrance(&mut self, spectator: bool) -> Option<PortalTravel> {
         let to = self.shared.world.level_index(END)?;
         let [x, y, z] = END_SPAWN_POINT;
-        self.shared.world.create_end_platform(to, [x, y - 1, z]);
-        self.send_level_events(to);
+        // EndPortalBlock.getPortalDestination (26.4): a spectator gets no platform.
+        if !spectator {
+            self.shared.world.create_end_platform(to, [x, y - 1, z]);
+            self.send_level_events(to);
+        }
         let position = [f64::from(x) + 0.5, f64::from(y) - PLAYER_DROP, f64::from(z) + 0.5];
         let mut transition = portal_transition(to, position, 0.0);
         transition.rotation = [WEST, 0.0];

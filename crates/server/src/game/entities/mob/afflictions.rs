@@ -1,5 +1,5 @@
 use calcite_data::damage_type_ids::{MAGIC, WITHER};
-use calcite_data::effect_ids::{INFESTED, OOZING, POISON, REGENERATION};
+use calcite_data::effect_ids::{FREEZING, INFESTED, OOZING, POISON, REGENERATION, WEAKNESS, WITHER as WITHER_EFFECT};
 use calcite_data::entity_data_ids::{LIVING_ENTITY_DATA_EFFECT_AMBIENCE_ID, LIVING_ENTITY_DATA_EFFECT_PARTICLES};
 use calcite_data::{EffectKind, data_serializers, mob_effects};
 use calcite_protocol::play::{self, EntityValue, Particle};
@@ -18,23 +18,21 @@ use crate::game::entities::tick::Effect;
 use crate::game::play::body::Footstep;
 use crate::game::play::{DamageSource, EffectInstance};
 
-const IMMUNE_TO_INFESTED: &str = "minecraft:immune_to_infested";
-const IMMUNE_TO_OOZING: &str = "minecraft:immune_to_oozing";
-const IGNORES_POISON_AND_REGEN: &str = "minecraft:ignores_poison_and_regen";
+/// LivingEntity.canBeAffected (26.4): one immunity tag per effect.
+const EFFECT_IMMUNITIES: [(&str, usize); 7] = [
+    ("minecraft:immune_to_infested", INFESTED),
+    ("minecraft:immune_to_freezing", FREEZING),
+    ("minecraft:immune_to_oozing", OOZING),
+    ("minecraft:immune_to_regeneration", REGENERATION),
+    ("minecraft:immune_to_poison", POISON),
+    ("minecraft:immune_to_wither", WITHER_EFFECT),
+    ("minecraft:immune_to_weakness", WEAKNESS),
+];
 const SOUND_VOLUME: f32 = 1.0;
 const SOUND_PITCH: f32 = 1.0;
 
 pub fn can_be_affected(kind: usize, effect: usize) -> bool {
-    if super::hostile::ignores_effect(kind, effect) || super::nautilus::ignores_effect(kind, effect) {
-        return false;
-    }
-    if in_entity_tag(kind, IMMUNE_TO_INFESTED) {
-        return effect != INFESTED;
-    }
-    if in_entity_tag(kind, IMMUNE_TO_OOZING) {
-        return effect != OOZING;
-    }
-    !in_entity_tag(kind, IGNORES_POISON_AND_REGEN) || effect != REGENERATION && effect != POISON
+    !EFFECT_IMMUNITIES.iter().any(|&(tag, immune)| effect == immune && in_entity_tag(kind, tag))
 }
 
 fn to_riders(packet: Vec<u8>) -> Effect {

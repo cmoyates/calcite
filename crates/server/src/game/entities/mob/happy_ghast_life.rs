@@ -238,7 +238,7 @@ pub fn travel(entity: &mut Entity, place: &Place, physique: &Physique, input: [f
         return false;
     }
     let speed = flight_speed(mob_mut(&mut entity.behavior).living.attributes.value(FLYING_SPEED));
-    travel_flying_at(entity, place, physique, input, [speed; 3]);
+    travel_flying_at(entity, place, physique, input, [speed; 2]);
     true
 }
 

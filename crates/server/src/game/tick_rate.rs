@@ -212,11 +212,12 @@ impl Game {
         interrupted
     }
 
-    pub(super) fn stop_sprinting(&mut self) -> bool {
+    /// ServerTickRateManager.stopSprinting (26.4): the report comes from the stopping command's source.
+    pub(super) fn stop_sprinting(&mut self, source: &CommandSource) -> bool {
         if !self.shared.tick_rate.sprint_remaining() {
             return false;
         }
-        self.finish_sprint();
+        self.finish_sprint(Some(source));
         true
     }
 
@@ -227,15 +228,16 @@ impl Game {
         if self.shared.tick_rate.start_sprint_tick() {
             return true;
         }
-        self.finish_sprint();
+        self.finish_sprint(None);
         false
     }
 
-    fn finish_sprint(&mut self) {
+    fn finish_sprint(&mut self, source: Option<&CommandSource>) {
         let report = self.shared.tick_rate.finish_sprint();
-        let source = CommandSource::console(&self.shared.world);
+        let console = CommandSource::console(&self.shared.world);
+        let source = source.unwrap_or(&console);
         let args = vec![Tag::Int(report.ticks_per_second), Tag::String(report.millis_per_tick)];
-        self.send_success(&source, || Text::translatable(SPRINT_REPORT, args).into_tag(), true);
+        self.send_success(source, || Text::translatable(SPRINT_REPORT, args).into_tag(), true);
         self.broadcast_tick_state();
         self.on_tick_rate_changed();
     }

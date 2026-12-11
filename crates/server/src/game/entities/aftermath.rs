@@ -339,6 +339,12 @@ impl Game {
                 Effect::HitBlock(strike) => self.hit_block_effects(level, id, &strike),
                 Effect::FlushLevelEvents => self.send_level_events(level),
                 Effect::Ignite(block) => self.ignite_under_crystal(level, block),
+                Effect::IgnitionSound(block, flint) => self.play_ignition_sound(level, id, block, flint),
+                Effect::BallHitSound(sound, volume, position) => {
+                    let pitch = 0.4 / (self.shared.world.levels[level].random.next_float() * 0.4 + 0.8);
+                    let sound = crate::game::play::body::Footstep { sound, volume, pitch, position };
+                    self.play_heard(level, id, &super::Heard { sound, source: crate::game::sounds::NEUTRAL, entity: false, except: None });
+                }
                 Effect::Trample(trampled, distance) => {
                     if tramples(self.shared.world.levels[level].random.next_float(), distance) {
                         self.trample_farmland(level, trampled);
@@ -372,7 +378,17 @@ impl Game {
                 Effect::Pushed(target, impulse) => self.push_member(level, target, impulse),
                 Effect::Pull(target, delta) => self.pull_member(level, target, delta),
                 Effect::HurtByPlayer(player, hurt) => self.hurt_by_player(player, &hurt, crate::game::commands::Target::Entity(level, id)),
-                Effect::Disk(placement) => self.place_mob_disk(level, &placement),
+                Effect::Disk(placement) if self.disk_allowed(level, id) => self.place_mob_disk(level, &placement),
+                Effect::Disk(_) => {}
+                Effect::CrackBrittleIce(pos) => {
+                    let griefing = self.shared.world.rules.boolean(calcite_data::game_rule_ids::MOB_GRIEFING);
+                    let kind = self.entities[level].get(id).map(|entity| entity.kind as u32);
+                    let immune = kind.is_some_and(|kind| calcite_data::tagged("minecraft:entity_type", "minecraft:does_not_break_brittle_ice", kind));
+                    if griefing && !immune {
+                        self.shared.world.levels[level].brittle_ice_stepped_on(pos);
+                        self.send_level_events(level);
+                    }
+                }
                 Effect::Enchanted(effect, enchantment_level, slot) => self.run_located_effect(level, Member::Entity(id), (effect, enchantment_level), slot),
                 Effect::ChangedBlock => self.mob_changed_block(level, id),
                 Effect::RemovedFromFrame(map, pos) => self.removed_from_frame(map, pos, id),

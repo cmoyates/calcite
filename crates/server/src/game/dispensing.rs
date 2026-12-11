@@ -128,11 +128,8 @@ impl Game {
                     let (kept, success) = self.dispense_wither_skull(level, &area, request.source, &request.stack);
                     self.shared.world.levels[level].finish_dispense(request.source, kept, success);
                 } else if self.dispense_mob_bucket(level, request.source, &request.stack) {
-                } else if let Some(hatched) = self.dispense_spawn_egg(level, request.source, &request.stack) {
-                    match hatched {
-                        Some(kept) => self.shared.world.levels[level].finish_dispense(request.source, kept, true),
-                        None => return,
-                    }
+                } else if let Some((kept, success)) = self.dispense_spawn_egg(level, request.source, &request.stack) {
+                    self.shared.world.levels[level].finish_dispense(request.source, kept, success);
                 } else if self.dispense_boat(level, request.source, &request.stack) || self.dispense_minecart(level, request.source, &request.stack) {
                 } else if let Some(kept) = self.dispense_armor_stand(level, request.source, &request.stack) {
                     self.shared.world.levels[level].finish_dispense(request.source, kept, true);

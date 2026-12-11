@@ -89,10 +89,17 @@ impl PlayListener {
         let level = &mut shared.world.levels[self.level];
         let mut effects = Vec::new();
         level.set_block(pos, BlockState::AIR, UPDATE_ALL_IMMEDIATE);
+        let item = stack.item;
+        // TntBlock.useItemOn (26.4): the igniter sounds once the TNT is gone.
+        let flint = item_name(item) == FLINT_AND_STEEL;
+        if !flint {
+            self.play_fire_charge_sound(pos, shared);
+        }
+        let level = &mut shared.world.levels[self.level];
         level.drain_events(&mut effects);
         self.apply_effects(commands, effects);
-        let item = stack.item;
-        if item_name(item) == FLINT_AND_STEEL {
+        if flint {
+            self.play_flint_sound(pos, commands, shared);
             self.hurt_and_break(stack, 1, slot, &mut Wear { shared, commands, scores });
         } else {
             stack.consume(1, self.has_infinite_materials());

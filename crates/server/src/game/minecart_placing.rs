@@ -1,11 +1,10 @@
-use calcite_data::{BlockState, Direction, GameEvent, ItemUseOnRule, entity_type_id, item_interaction};
+use calcite_data::{BlockState, Direction, GameEvent, ItemUseOnRule, item_interaction};
 use calcite_items::ItemStack;
 use calcite_protocol::play::UseItemOnRequest;
 
 use super::Game;
 use super::entities::{Entity, create_entity};
 use super::play::EntityPlan;
-use super::play::breaking::item_name;
 use crate::messages::ConnectionId;
 use crate::world::dispensing::Source;
 use crate::world::game_events::Context;
@@ -42,8 +41,9 @@ impl Game {
     }
 
     fn minecart_at(&self, stack: &ItemStack, position: [f64; 3], by_operator: bool) -> Option<Entity> {
-        let kind = entity_type_id(item_name(stack.item))?;
-        let mut cart = create_entity(kind, 0)?;
+        // AbstractMinecart.createMinecart (26.4): the type comes from the stack's entity_data.
+        let kind = crate::game::spawn_eggs::egg_type(stack)?;
+        let mut cart = create_entity(kind, 0).filter(|cart| matches!(cart.behavior, crate::game::entities::Behavior::Minecart(_)))?;
         cart.body.position = position;
         if by_operator {
             cart.apply_operator_stack_config(stack);
@@ -80,12 +80,15 @@ impl Game {
         let step = source.facing.offset().map(f64::from);
         let center = source.pos.map(|axis| f64::from(axis) + 0.5);
         let position = [center[0] + step[0] * DISPENSER_REACH, center[1].floor() + step[1] + lift, center[2] + step[2] * DISPENSER_REACH];
+        // PlaceMinecartDispenseBehavior (26.4): no minecart from the stack fails through to drop_item.
+        let Some(mut cart) = self.minecart_at(stack, position, false) else {
+            self.shared.world.levels[level].dispense_boat_fallback(source, stack.clone());
+            return true;
+        };
+        cart.id = self.shared.next_entity_id();
+        self.add_with_uuid(level, cart);
         let mut kept = stack.clone();
-        if let Some(mut cart) = self.minecart_at(stack, position, false) {
-            cart.id = self.shared.next_entity_id();
-            self.add_with_uuid(level, cart);
-            kept.count -= 1;
-        }
+        kept.count -= 1;
         self.shared.world.levels[level].finish_dispense(source, kept, true);
         true
     }

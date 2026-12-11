@@ -59,6 +59,10 @@ impl Level {
             };
         }
         if self.block_flag(calcite_data::env_ids::WATER_EVAPORATES, pos) && fluid.is_water() {
+            // BucketItem.emptyContents (26.4): evaporating outside valid bounds fails.
+            if !self.is_in_valid_bounds(pos) {
+                return None;
+            }
             let spread = (self.random.next_float() - self.random.next_float()) * EVAPORATE_PITCH_SPREAD;
             self.drain_events(effects);
             effects.push(self.sound_effect(*EVAPORATE, pos, EVAPORATE_VOLUME, EVAPORATE_PITCH + spread));

@@ -15,7 +15,6 @@ use crate::game::entities::tick::Effect;
 use crate::game::entities::vibration_source;
 use crate::game::entities::wire_values::{long_of, long_value};
 use crate::game::play::body::Footstep;
-use crate::game::sounds::NEUTRAL;
 use crate::physics::Dimensions;
 use crate::world::Level;
 use crate::world::game_events::Context;
@@ -38,7 +37,6 @@ const DASH_COOLDOWN_TICKS: i32 = 55;
 const DASH_MINIMUM_COOLDOWN: i32 = 50;
 const DASH_READY_VOLUME: f32 = 1.0;
 const DASH_READY_PITCH: f32 = 1.0;
-const BLOCK_CENTER: f64 = 0.5;
 const STEP_PITCH: f32 = 1.0;
 const CAMEL_STEP_VOLUME: f32 = 1.0;
 const HUSK_STEP_VOLUME: f32 = 0.4;
@@ -238,13 +236,14 @@ pub fn tick(entity: &mut Entity, level: &Level, effects: &mut Vec<Effect>) {
     if entity.data.boolean(CAMEL_DASH) && cooldown < DASH_MINIMUM_COOLDOWN && settled {
         set_dashing(entity, false);
     }
-    let block = entity.body.block_position();
+    // Camel.tick (26.4): Entity.playSound, at the camel, in its own source, silent skips.
+    let (position, silent) = (entity.body.position, entity.silent());
+    let source = crate::game::entities::landing::sound_source(entity);
     if let Some(camel) = camel_mut(entity).filter(|camel| camel.dash_cooldown > 0) {
         camel.dash_cooldown -= 1;
-        if camel.dash_cooldown == 0 {
-            let position = block.map(|axis| f64::from(axis) + BLOCK_CENTER);
+        if camel.dash_cooldown == 0 && !silent {
             let ready = Footstep { sound: breed.own_sound(DASH_READY_SOUND), volume: DASH_READY_VOLUME, pitch: DASH_READY_PITCH, position };
-            effects.push(Effect::Sound(ready, NEUTRAL));
+            effects.push(Effect::Sound(ready, source));
         }
     }
     let tick = last_pose_tick(&entity.data);

@@ -91,6 +91,8 @@ pub static CUSTOM_MODEL_DATA: Schema = Schema::Record(&[
 ]);
 
 pub static TOOLTIP_DISPLAY: Schema = Schema::Record(&[
+    // 26.4: split_lines leads the record.
+    defaulted("split_lines", &BOOL, Preset::Bool(true)),
     defaulted("hide_tooltip", &BOOL, Preset::Bool(false)),
     defaulted(
         "hidden_components",
@@ -132,11 +134,8 @@ pub static CONSUMABLE: Schema = Schema::Record(&[
         ], EnumWire::Zero),
         Preset::Enum(1),
     ),
-    defaulted(
-        "sound",
-        &SOUND_EVENT,
-        Preset::Reference("minecraft:sound_event", "minecraft:entity.generic.eat"),
-    ),
+    // 26.4: no default; an absent sound is silent.
+    optional("sound", &SOUND_EVENT),
     defaulted("has_consume_particles", &BOOL, Preset::Bool(true)),
     defaulted("on_consume_effects", &CONSUME_EFFECTS, Preset::EmptyList),
 ]);

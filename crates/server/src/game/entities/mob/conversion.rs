@@ -101,6 +101,11 @@ pub fn convert_common(from: &Entity, to: &mut Entity) -> Vec<Effect> {
     for slot in [CUSTOM_NAME_VISIBLE, SILENT, NO_GRAVITY, CUSTOM_NAME] {
         to.data.set(slot, from.data.get(slot).clone());
     }
+    // ConversionType.copyFields (26.4): a bucketable mob hands its from-bucket flag on (sulfur cubes splitting).
+    if super::hostile::is_sulfur_cube(from) && super::hostile::is_sulfur_cube(to) {
+        let flag = calcite_data::entity_data_ids::SULFUR_CUBE_FROM_BUCKET;
+        to.data.set(flag, from.data.get(flag).clone());
+    }
     to.data.set_flag(ON_FIRE_FLAG, from.on_fire());
     to.invulnerable = from.invulnerable;
     to.invulnerable_time = from.invulnerable_time;

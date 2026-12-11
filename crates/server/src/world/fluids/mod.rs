@@ -35,9 +35,10 @@ static BLUE_ICE: LazyLock<Block> = LazyLock::new(|| named("minecraft:blue_ice"))
 static OBSIDIAN: LazyLock<Block> = LazyLock::new(|| named("minecraft:obsidian"));
 static COBBLESTONE: LazyLock<Block> = LazyLock::new(|| named("minecraft:cobblestone"));
 static BASALT: LazyLock<Block> = LazyLock::new(|| named("minecraft:basalt"));
+static BRITTLE_ICE: LazyLock<Block> = LazyLock::new(|| named("minecraft:brittle_ice"));
 
 pub use buckets::{Emptying, FLUID_PICKUP, Poured};
-pub use contact::FluidContact;
+pub use contact::{FluidContact, current_impulse};
 
 pub fn water() -> FluidType {
     *WATER
@@ -132,6 +133,14 @@ impl Level {
     }
 
     fn should_spread_liquid(&mut self, kind: FluidType, pos: Pos) -> bool {
+        if kind.is_water() {
+            // LiquidBlock.shouldSpreadLiquid (26.4): water beside blue ice freezes to brittle ice, no fizz.
+            let frozen = POSSIBLE_FLOW_DIRECTIONS.into_iter().filter(|direction| *direction != Direction::Down).any(|direction| self.block(direction.opposite().relative(pos)).block() == *BLUE_ICE);
+            if frozen {
+                self.set_block(pos, BRITTLE_ICE.default_state(), UPDATE_ALL);
+            }
+            return !frozen;
+        }
         if !kind.is_lava() {
             return true;
         }

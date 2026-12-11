@@ -112,10 +112,12 @@ impl Game {
     }
 
     pub(in crate::game) fn wither_break_blocks(&mut self, level: usize, id: i32, area: &WitherBreak) {
-        let Some(source) = self.entities[level].get(id).map(super::vibration_source) else {
+        let Some((source, silent)) = self.entities[level].get(id).map(|wither| (super::vibration_source(wither), wither.data.boolean(super::SILENT))) else {
             return;
         };
-        self.shared.world.levels[level].wither_break_blocks(area.min, area.max, source, area.event);
+        // WitherBoss.customServerAiStep (26.4): a silent wither breaks blocks without level event 1022.
+        let event = (!silent).then_some(area.event);
+        self.shared.world.levels[level].wither_break_blocks(area.min, area.max, source, event);
         self.send_level_events(level);
     }
 

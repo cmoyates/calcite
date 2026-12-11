@@ -422,6 +422,11 @@ pub fn block_loot_table(block: calcite_data::Block) -> Option<Loot<LootTable>> {
     block.loot_table_name().map(loot_table_or_empty)
 }
 
+/// Validates a loot command argument against the current loot data (see `validate::command`).
+pub fn validate_command(name: Option<&str>, set: &str, part: crate::validate::CommandPart<'_>) -> Vec<crate::validate::Problem> {
+    crate::validate::command(&current(), name, set, part)
+}
+
 pub fn loot_tables() -> Loot<[LootTable]> {
     Snapshot::new(current(), 0, |data, _| &data.tables[..])
 }

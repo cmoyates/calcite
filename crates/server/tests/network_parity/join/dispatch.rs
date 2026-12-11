@@ -276,6 +276,7 @@ pub fn play_packet(
         play_out::SET_PLAYER_TEAM if transcript.mask_team_members && crate::block_hits::masked_members(packet).is_some() => crate::block_hits::masked_members(packet).unwrap_or_default(),
         play_out::SOUND if (!transcript.exact_pitches && ambient_mob_sound(packet)) || phase_timed_sound(packet) => return false,
         play_out::SOUND => masked_sound(packet, reader, transcript.exact_pitches),
+        play_out::LEVEL_EVENT if transcript.mask_plant_ages && plant_ages::masked_destroy(packet).is_some() => plant_ages::masked_destroy(packet).unwrap_or_default(),
         play_out::EXPLODE => masked_explode(packet, reader),
         play_out::LEVEL_PARTICLES if transcript.mask_note_colors => masked_note(reader).unwrap_or_else(|| hex(packet)),
         play_out::SOUND_ENTITY => masked_entity_sound(packet, reader, transcript.exact_pitches),

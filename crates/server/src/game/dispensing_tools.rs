@@ -1,3 +1,4 @@
+use calcite_random::RandomSource;
 use calcite_items::ItemStack;
 
 use super::Game;
@@ -9,6 +10,8 @@ use crate::world::dispensing::Source;
 const CHEST: &str = "minecraft:chest";
 const BRUSH: &str = "minecraft:brush";
 const BRUSH_WEAR: i32 = 16;
+
+const CHEST_PITCH_SPREAD: f32 = 0.2;
 
 impl Game {
     pub(super) fn dispense_tool_on_mobs(&mut self, level: usize, area: &Aabb, source: Source, stack: &ItemStack) -> bool {
@@ -39,6 +42,13 @@ impl Game {
         for id in self.mobs_in(level, area, mob::equine::takes_dispensed_chest) {
             let chested = self.entities[level].get_mut(id).and_then(|entity| mob::equine::set_steed_slot(entity, mob::equine::CHEST_SLOT, stack.clone()));
             if chested == Some(true) {
+                // EquipChestBehavior (26.4): the mount's chest sound at the target block, BLOCKS.
+                let sound = self.entities[level].get(id).and_then(|entity| mob::equine::breed_of(entity).chest_sound());
+                let world = &mut self.shared.world.levels[level];
+                let pitch = (world.random.next_float() - world.random.next_float()) * CHEST_PITCH_SPREAD + 1.0;
+                if let Some(sound) = sound {
+                    world.play_sound(sound, source.target(), 1.0, pitch);
+                }
                 let mut kept = stack.clone();
                 kept.count -= 1;
                 self.shared.world.levels[level].finish_dispense(source, kept, true);
@@ -49,15 +59,14 @@ impl Game {
     }
 
     fn dispense_brush(&mut self, level: usize, area: &Aabb, source: Source, stack: &ItemStack) {
-        let armadillos = self.mobs_in(level, area, mob::is_mob);
+        // BrushArmadilloDispenseBehavior (26.4): living candidates only; each attempt succeeds or fails on its own.
+        let armadillos = self.mobs_in(level, area, |entity| mob::is_mob(entity) && entity.is_alive());
         let mut kept = stack.clone();
         let brushed = armadillos.into_iter().any(|id| self.affect_mob(level, id, |entity, _, effects| mob::brush_by_dispenser(entity, stack, effects)) == Some(true));
         if brushed {
             let tool = kept.clone();
             kept.hurt_and_break_unowned(BRUSH_WEAR, &mut tool_checks(&self.shared.world.levels[level], &tool));
-        } else {
-            self.brush_dispenser_failed = true;
         }
-        self.shared.world.levels[level].finish_dispense(source, kept, !self.brush_dispenser_failed);
+        self.shared.world.levels[level].finish_dispense(source, kept, brushed);
     }
 }

@@ -47,13 +47,28 @@ pub fn parse_resource_or_tag(reader: &mut StringReader, registry: &str, entries:
     Ok(ResourceOrTag::Resource(id))
 }
 
-pub fn parse_resource_or_tag_key(reader: &mut StringReader) -> Result<ResourceOrTag, CommandError> {
+/// ResourceOrTagArgument over a worldgen registry (26.4 locate structure): unknown ids and tags fail at parse.
+pub fn parse_resource_or_tag_key(reader: &mut StringReader, registry: &str) -> Result<ResourceOrTag, CommandError> {
     if reader.peek() != Some(TAG_START) {
-        return read_identifier(reader).map(ResourceOrTag::Resource);
+        let id = read_identifier(reader)?;
+        if !super::worldgen_keys::exists(registry, &id) {
+            return Err(failure_at("argument.resource.not_found", vec![string_tag(&id), string_tag(registry)], reader));
+        }
+        return Ok(ResourceOrTag::Resource(id));
     }
     let start = reader.cursor();
     reader.skip();
-    read_identifier(reader).map(ResourceOrTag::Tag).inspect_err(|_| reader.set_cursor(start))
+    let parsed = read_identifier(reader).and_then(|tag| {
+        if super::worldgen_keys::tag_exists(registry, &tag) {
+            Ok(ResourceOrTag::Tag(tag))
+        } else {
+            Err(failure_at("argument.resource_tag.not_found", vec![string_tag(&tag), string_tag(registry)], reader))
+        }
+    });
+    if parsed.is_err() {
+        reader.set_cursor(start);
+    }
+    parsed
 }
 
 pub fn suggest_resource_or_tag(registry: &str, entries: &[&str], builder: &mut Builder) {

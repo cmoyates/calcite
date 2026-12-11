@@ -269,9 +269,9 @@ pub fn resource_or_tag<'a>(context: &'a Ctx, name: &str) -> &'a ResourceOrTag {
     }
 }
 
-pub fn resources<'a>(context: &'a Ctx, name: &str) -> &'a [String] {
+pub fn resources<'a>(context: &'a Ctx, name: &str) -> Result<&'a [String], CommandError> {
     match argument(context, name) {
-        Value::Resources(ids) => ids,
+        Value::Resources(selection) => selection.select(),
         other => panic!("argument {name} is {other:?}, not selected resources"),
     }
 }

@@ -17,7 +17,7 @@ use crate::log;
 const ROOT: &str = "minecraft:root";
 const STATE_EXCEPTION: &str = "java.lang.IllegalStateException";
 const LOADING_FAILED: &str = "java.lang.IllegalStateException: Failed to load registries due to errors";
-const VALIDATION_FAILED: &str = "java.lang.IllegalStateException: Found loot table validation problems";
+const VALIDATION_FAILED: &str = "java.lang.IllegalStateException: Failed to validate loot data, see logs";
 const REPORTED: &str = "net.minecraft.ReportedException: Registry Loading";
 
 type ElementErrors = Vec<(String, Vec<String>)>;
@@ -220,11 +220,13 @@ pub fn load_reloadable(resources: &Resources, thread: &str) -> Result<Reloadable
     if !errors.is_empty() {
         return Err(errors);
     }
+    // VanillaRegistries.validateLootData (26.4): one tree report of every problem; any error fails the reload.
     let validation = validate(&data);
-    for problem in &validation.problems {
-        log::warn_from(thread, &format!("Found loot table element validation problem in {}: {}", problem.path, problem.description));
+    if !validation.problems.is_empty() {
+        let problems: Vec<_> = validation.problems.iter().collect();
+        log::warn_from(thread, &format!("Found validation problems in loot data: {}", calcite_loot::validate::tree_report(&problems)));
     }
-    if validation.fatal {
+    if validation.problems.iter().any(|problem| problem.error) {
         return Err(RegistryErrors { invalid_loot: true, ..RegistryErrors::default() });
     }
     for (id, advancement) in &advancements {

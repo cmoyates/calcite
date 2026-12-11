@@ -135,6 +135,7 @@ fn data(kind: Kind, contents: &Contents, holders: &Holders) -> Vec<i32> {
         Kind::Brewing(pos) => brewing::brewing_data(holders, pos).to_vec(),
         Kind::Station { pos, station: Station::Beacon } => stations::beacon_data(holders, pos),
         Kind::Lectern(pos) => lectern::lectern_data(holders, pos),
+        Kind::Chest { jukebox: Some(pos), .. } => vec![holders.level.jukebox_playlist_position(pos)],
         Kind::Crafter(pos) => crafter::crafter_data(holders, pos),
         Kind::Station { station, .. } => contents.station.data(station),
         _ => Vec::new(),

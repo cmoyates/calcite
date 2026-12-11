@@ -84,7 +84,12 @@ impl Body {
         }
     }
 
+    /// LivingEntity.jumpOutOfFluid (26.4): only a jumping or swimming entity (or one with a controlling rider, which
+    /// never travels here: its rider steers it) climbs out at a ledge.
     fn jump_out_of_fluid(&mut self, place: &Place, physique: &Physique, old_y: f64) {
+        if !physique.jumping && !physique.swimming {
+            return;
+        }
         let [x, y, z] = self.delta;
         let rise = y + f64::from(JUMP_OUT_CLEARANCE) - self.position[Y] + old_y;
         if self.horizontal_collision && self.is_free(place, physique, [x, rise, z]) {

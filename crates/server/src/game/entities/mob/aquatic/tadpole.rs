@@ -169,7 +169,8 @@ fn lock_age(entity: &mut Entity) -> Interacted {
     if locked {
         mob_mut(&mut entity.behavior).persistence_required = true;
     }
-    Interacted { swing: Some(Swing::Predicted), held: Held::Consumed, effects: vec![age_lock_sound(locked, entity.body.position)] }
+    let effects = if entity.data.boolean(SILENT) { Vec::new() } else { vec![age_lock_sound(locked, entity.body.position)] };
+    Interacted { swing: Some(Swing::Predicted), held: Held::Consumed, effects }
 }
 
 pub fn interact(entity: &mut Entity, player: &Interactor) -> Option<Interacted> {

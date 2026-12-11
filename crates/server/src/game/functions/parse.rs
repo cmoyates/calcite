@@ -3,7 +3,9 @@ use std::rc::Rc;
 use calcite_brigadier::StringReader;
 use calcite_java::character::utf16_len;
 
-use super::super::commands::{Chain, Source, exception_text, parse_line};
+use super::super::commands::{Chain, Source, collecting_loot, exception_text, parse_line};
+use super::library::WORKER_THREAD;
+use crate::log;
 use super::macros::{Macro, MacroEntry};
 use super::template::StringTemplate;
 use super::{Body, CommandFunction, Instantiated, Thrown};
@@ -129,8 +131,11 @@ pub fn from_lines(id: &str, lines: &[&str], compilation: &Source) -> Result<Comm
             });
             continue;
         }
-        let parsed = parse_line(&line, compilation)
-            .map_err(|error| LoadError::argument(format!("Whilst parsing command on line {number}: {}", exception_text(&error))))?;
+        // ServerFunctionLibrary (26.4): each line's parser collects its loot arguments and validates them on close.
+        let (parsed, problems) = collecting_loot(|| parse_line(&line, compilation));
+        let closed = close_parser(id, &problems);
+        let parsed = parsed.map_err(|error| LoadError::argument(format!("Whilst parsing command on line {number}: {}", exception_text(&error))))?;
+        closed.map_err(|message| LoadError { exceptions: vec![format!("{ILLEGAL_STATE}: {message}")] })?;
         let parsed = Rc::new(parsed);
         match &mut macros {
             Some(entries) => entries.push(MacroEntry::Plain(parsed)),
@@ -143,6 +148,20 @@ pub fn from_lines(id: &str, lines: &[&str], compilation: &Source) -> Result<Comm
         None => Body::Plain(Rc::new(Instantiated { id: Rc::clone(&id), lines: plain })),
     };
     Ok(CommandFunction { id, body })
+}
+
+/// The CommandParser.close of ServerFunctionLibrary: warns with the tree report; an error fails the function with
+/// the flat report.
+pub(super) fn close_parser(id: &str, problems: &[calcite_loot::validate::Problem]) -> Result<(), String> {
+    if problems.is_empty() {
+        return Ok(());
+    }
+    let tree = calcite_loot::validate::tree_report(&problems.iter().collect::<Vec<_>>());
+    log::warn_from(WORKER_THREAD, &format!("Found validation issues in '{id}': {tree}"));
+    match problems.iter().any(|problem| problem.error) {
+        true => Err(format!("Failed to validate function '{id}': {}", calcite_loot::validate::flat_report(problems))),
+        false => Ok(()),
+    }
 }
 
 fn slash_message(line: &str, number: usize) -> String {

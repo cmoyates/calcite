@@ -61,7 +61,7 @@ mod item;
 mod slot_writes;
 mod swings;
 mod knot;
-mod landing;
+pub(in crate::game) mod landing;
 pub mod leash;
 mod lingering;
 pub mod listening;

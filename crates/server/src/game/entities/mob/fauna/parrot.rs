@@ -172,15 +172,13 @@ pub fn imitate_nearby_mobs(able: bool, store: &Entities, area: &Aabb, random: &m
         .search(&area.inflate([IMITATION_RANGE; 3]))
         .into_iter()
         .filter_map(|id| store.get(id))
-        .filter(|entity| super::super::is_mob(entity) && imitation(entity.kind).is_some())
+        // Parrot.PARROT_CAN_IMITATE_SOUND (26.4): silent mobs are left out before the pick.
+        .filter(|entity| super::super::is_mob(entity) && !entity.data.boolean(SILENT) && imitation(entity.kind).is_some())
         .collect();
     if mobs.is_empty() {
         return None;
     }
     let mob = mobs[random.next_int_bounded(mobs.len() as i32) as usize];
-    if mob.data.boolean(SILENT) {
-        return None;
-    }
     let sound = imitation(mob.kind)?;
     Some((sound, pitch(random)))
 }

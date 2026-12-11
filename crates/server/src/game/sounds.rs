@@ -43,6 +43,13 @@ pub fn range(volume: f32) -> f32 {
     if volume > 1.0 { DEFAULT_RANGE * volume } else { DEFAULT_RANGE }
 }
 
+const DEFAULT_SADDLE_SOUND: &str = "minecraft:entity.horse.saddle";
+
+/// Saddleable.DEFAULT_EQUIP_SOUND: only a saddle with this sound takes its wearer's own saddle sound (26.4).
+pub fn default_saddle_sound(sound: &calcite_items::EquipSound<'_>) -> bool {
+    matches!(sound, calcite_items::EquipSound::Registered(id) if *id == sound_id(DEFAULT_SADDLE_SOUND))
+}
+
 pub fn sound_id(name: &str) -> u32 {
     registry(SOUND_EVENTS)
         .and_then(|events| events.id_of(name))
@@ -84,6 +91,18 @@ impl Game {
         };
         let packet = play::sound(step.sound as i32, &sound);
         self.send_sound(&PlacedSound { range: None, level, position: step.position, volume: step.volume, packet }, except);
+    }
+
+    pub(super) fn play_ignition_sound(&mut self, level: usize, entity: i32, block: [i32; 3], flint: bool) {
+        let random = &mut self.shared.world.levels[level].random;
+        let (name, source, pitch) = if flint {
+            ("minecraft:item.flintandsteel.use", PLAYERS, random.next_float() * 0.4 + 0.8)
+        } else {
+            ("minecraft:item.firecharge.use", crate::world::interaction::SOUND_SOURCE_BLOCKS, (random.next_float() - random.next_float()) * 0.2 + 1.0)
+        };
+        let position = block.map(|axis| f64::from(axis) + 0.5);
+        let sound = Footstep { sound: sound_id(name), volume: 1.0, pitch, position };
+        self.play_heard(level, entity, &Heard { sound, source, entity: false, except: None });
     }
 
     pub(super) fn play_heard(&self, level: usize, entity: i32, heard: &Heard) {

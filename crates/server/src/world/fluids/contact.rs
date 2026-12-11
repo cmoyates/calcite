@@ -14,7 +14,8 @@ const DROP_HEIGHT: f32 = 0.888_888_9;
 const SHALLOW: f64 = 0.4;
 const FALLING_PULL: f64 = -6.0;
 const NORMALIZE_LIMIT: f64 = 1.0e-5_f32 as f64;
-const STILL: f64 = 0.003;
+const STILL_SQR: f64 = 9.0e-6;
+const MIN_LENGTH: f32 = 1.0e-5;
 const MIN_IMPULSE: f64 = 0.004_500_000_000_000_000_5;
 
 #[derive(Default, Clone, Copy)]
@@ -81,7 +82,8 @@ impl FluidContact {
             .any(|tracker| tracker.eyes_inside && tracker.kind.is_water() == water && (water || tracker.kind.is_lava()))
     }
 
-    pub fn impulse(&self, water: bool, delta: [f64; 3], scale: f64, player: bool) -> Option<[f64; 3]> {
+    /// CurrentAccumulator.getImpulse (26.4): one fluid's push, before applyCurrentsTo's minimum.
+    pub fn impulse(&self, water: bool, scale: f64, player: bool) -> Option<[f64; 3]> {
         let current = if water { &self.water } else { &self.lava };
         if current.count == 0 || length_squared(current.sum) < NORMALIZE_LIMIT {
             return None;
@@ -91,12 +93,22 @@ impl FluidContact {
         } else {
             normalize(current.sum)
         };
-        let mut impulse = direction.map(|axis| axis * scale);
-        if delta[0].abs() < STILL && delta[2].abs() < STILL && length_squared(impulse).sqrt() < MIN_IMPULSE {
-            impulse = normalize(impulse).map(|axis| axis * MIN_IMPULSE);
-        }
-        Some(impulse)
+        Some(direction.map(|axis| axis * scale))
     }
+}
+
+/// EntityFluidInteraction.applyCurrentsTo (26.4): the summed impulse is raised to the minimum when it would
+/// leave the entity nearly still horizontally.
+pub fn current_impulse(delta: [f64; 3], impulse: [f64; 3]) -> [f64; 3] {
+    let horizontal = (delta[0] + impulse[0]).powi(2) + (delta[2] + impulse[2]).powi(2);
+    let length = length_squared(impulse).sqrt();
+    if horizontal < STILL_SQR && length > f64::from(MIN_LENGTH) && length < MIN_IMPULSE {
+        return normalize(impulse).map(|axis| axis * MIN_IMPULSE);
+    }
+    impulse
+}
+
+impl FluidContact {
 
     /// EntityFluidInteraction.visitedFluidDuringMovement: lasts until the next fluid update.
     pub fn visit_while_moving(&mut self, kind: FluidType) {

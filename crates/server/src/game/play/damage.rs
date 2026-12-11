@@ -1,3 +1,4 @@
+use super::blocking::knocks_back_without_damage;
 use calcite_data::attribute_ids::{ARMOR, ARMOR_TOUGHNESS, KNOCKBACK_RESISTANCE, MAX_HEALTH};
 use crate::game::entities::ENTITY_DAMAGE;
 use calcite_data::damage_tags::{
@@ -115,6 +116,10 @@ impl PlayListener {
         self.entity_data.health() <= 0.0
     }
 
+    pub(in crate::game) fn silent(&self) -> bool {
+        self.entity_data.silent()
+    }
+
     pub(in crate::game) fn alive(&self) -> bool {
         !self.combat.removed && self.entity_data.health() > 0.0
     }
@@ -163,7 +168,7 @@ impl PlayListener {
                 _ => {}
             }
         }
-        if damage == 0.0 || source.is(IS_FIRE) && self.effects.has(FIRE_RESISTANCE) {
+        if damage == 0.0 && !knocks_back_without_damage(source) || source.is(IS_FIRE) && self.effects.has(FIRE_RESISTANCE) {
             return false;
         }
         if self.is_sleeping() {
@@ -176,7 +181,7 @@ impl PlayListener {
         let blocked = self.apply_item_blocking(source, damage, arena);
         let blocked_amount = blocked.as_ref().map_or(0.0, |blocked| blocked.amount);
         damage -= blocked_amount;
-        let blocking = blocked_amount > 0.0;
+        let blocking = blocked.is_some();
         if source.is(DAMAGES_HELMET) && self.inventory.item_by_slot(EquipmentSlot::Head).is_some_and(|stack| !stack.is_empty()) {
             self.hurt_helmet(source, damage, arena);
             damage *= HELMET_FACTOR;
@@ -403,15 +408,19 @@ impl PlayListener {
     }
 
     fn play_secondary_hurt_sound(&mut self, source: &DamageSource, arena: &Arena) {
-        if source.kind != THORNS.get() {
+        if self.entity_data.silent() || source.kind != THORNS.get() {
             return;
         }
         self.play_sound_to_all(THORNS_SOUND, 1.0, 1.0, arena.commands, arena.shared);
     }
 
     pub(super) fn play_sound_to_all(&mut self, sound: &'static str, volume: f32, pitch: f32, commands: &Outbox, shared: &Shared) {
+        self.play_sound_to_all_at(sound, self.movement.body.position, (volume, pitch), commands, shared);
+    }
+
+    /// Level.playSound(null, ..., player.getSoundSource(), ...): heard by everyone, this player included.
+    pub(super) fn play_sound_to_all_at(&mut self, sound: &'static str, position: [f64; 3], (volume, pitch): (f32, f32), commands: &Outbox, shared: &Shared) {
         let event = SoundEvent { name: sound, source: PLAYERS };
-        let position = self.movement.body.position;
         let seed = shared.world.levels[self.level].sound_seeds.borrow_mut().next_long();
         let packet = sound_packet(&event, position, volume, pitch, seed);
         self.send_in_order(commands, packet.clone());

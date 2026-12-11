@@ -77,6 +77,19 @@ pub fn parse_slot_source(reader: &mut StringReader) -> Result<SlotArgument, Comm
     })
 }
 
+/// SlotSourceArgument: a named or inline slot source validates against the command slot source set; a bare range
+/// is a direct RangeSlotSource, which reads nothing.
+pub fn validated(argument: SlotArgument) -> Result<SlotArgument, CommandError> {
+    use calcite_loot::validate::CommandPart;
+    let set = super::loot_argument::SLOT_SOURCE_SET;
+    match &argument {
+        SlotArgument::Range(_) => {}
+        SlotArgument::Named(id, found) => super::loot_argument::validate_part(Some(id), set, CommandPart::Slot(found))?,
+        SlotArgument::Inline(found) => super::loot_argument::validate_part(None, set, CommandPart::Slot(found))?,
+    }
+    Ok(argument)
+}
+
 pub fn parse_item_slot(reader: &mut StringReader) -> Result<i32, CommandError> {
     let start = reader.cursor();
     while reader.peek().is_some_and(|c| c != ' ') {

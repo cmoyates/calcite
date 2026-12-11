@@ -88,6 +88,11 @@ impl Game {
     }
 
     pub(super) fn place_member_disk(&mut self, level: usize, member: Member, (disk, enchantment_level): (&'static Disk, i32), position: [f64; 3]) {
+        if let Member::Entity(id) = member
+            && !self.disk_allowed(level, id)
+        {
+            return;
+        }
         if let Some(source) = self.vibration_source_of(level, member) {
             self.place_mob_disk(level, &DiskPlacement { disk, enchantment_level, position, source });
         }
@@ -114,7 +119,7 @@ impl Game {
             damages: blasting.damage_type.is_some(),
             knockback: blasting.knockback.as_ref().map(|value| value.calculate(enchantment_level)),
             attributed: blasting.attribute_to_user,
-            particles: [particle_bytes(blasting.small_particle), particle_bytes(blasting.large_particle)],
+            particles: [blasting.small_particle.map(particle_bytes), blasting.large_particle.map(particle_bytes)],
             block_particles: blasting.block_particles.iter().map(|shown| (particle_bytes(shown.particle), shown.scaling, shown.speed, shown.weight)).collect(),
             sound: blasting.sound,
         };

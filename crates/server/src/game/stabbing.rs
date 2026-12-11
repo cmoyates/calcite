@@ -195,7 +195,9 @@ impl Game {
             blow.pushes = pushing(&self.with_struck(level, Member::Entity(target), (source, shoves.reads_loot()), |struck, random| shoves.resolve(struck, random)).unwrap_or_default());
             return Some(blow);
         }
+        let controller = self.controlling_connection(level, target);
         let mut entity = self.entities[level].take(target)?;
+        let old_delta = entity.body.delta;
         let old_health = if living { health(&entity.data) } else { 0.0 };
         let mut effects = Vec::new();
         let hurt = damages && match entity.behavior {
@@ -207,6 +209,7 @@ impl Game {
         for shove in &shoves {
             extra_knockback(&mut entity, shove, (source, damage), pushes_objects, &mut effects);
         }
+        self.motion_to_controller(controller, target, &mut entity, old_delta);
         let blow = Blow {
             hurt,
             position: entity.body.position,

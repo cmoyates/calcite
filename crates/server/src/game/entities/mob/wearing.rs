@@ -102,10 +102,12 @@ impl MobKind {
             | MobKind::HappyGhast(_)
             | MobKind::ArmorStand(_) | MobKind::Mannequin(_) => None,
         };
-        if let Some(custom) = custom {
+        // LivingEntity.getEquipSound (26.4): an item without an equip sound stays silent, even under an override.
+        let own = stack.equippable()?.sound?;
+        if let Some(custom) = custom.filter(|_| crate::game::sounds::default_saddle_sound(&own)) {
             return Some(HeldSound::Registered(custom));
         }
-        Some(held_equip_sound(stack.equippable()?.sound))
+        Some(held_equip_sound(own))
     }
 }
 
@@ -192,7 +194,7 @@ impl MobCtx<'_> {
         let Some(change) = equipped(old.as_ref(), stack.as_ref(), slot, self.tick_count == 0) else {
             return;
         };
-        let sound = change.sounding.filter(|_| !self.data.boolean(SILENT)).and_then(|stack| stack.equippable()).map(|equippable| held_equip_sound(equippable.sound));
+        let sound = change.sounding.filter(|_| !self.data.boolean(SILENT)).and_then(|stack| stack.equippable()).and_then(|equippable| equippable.sound).map(held_equip_sound);
         if let Some(sound) = sound {
             self.random.next_long();
             self.effects.push(HeldStep { sound, volume: EQUIP_VOLUME, pitch: EQUIP_PITCH, position: self.me.body.position }.effect(self.sound_source));

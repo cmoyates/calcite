@@ -56,7 +56,7 @@ impl PlayListener {
         nearby: &mut Nearby,
         commands: &Outbox,
         shared: &mut Shared,
-        (scores, followups): (&mut Scores, &mut Vec<Followup>),
+        (scores, _followups): (&mut Scores, &mut Vec<Followup>),
     ) -> Used {
         if !self.may_place_on(stack, &shared.world.levels[self.level], hit.pos) {
             return Used::Pass;
@@ -93,7 +93,7 @@ impl PlayListener {
                 }
                 used
             }
-            ItemUseOnRule::Potion => self.pour_bottle(stack, hit, commands, shared, followups),
+            ItemUseOnRule::Potion => self.pour_bottle(stack, hit, commands, shared),
             ItemUseOnRule::DebugStick if self.debug_stick(stack, hit.pos, true, commands, shared) => Used::Success { to_self: false },
             ItemUseOnRule::DebugStick => Used::Fail,
             ItemUseOnRule::SpawnEgg => self.hatch_on_block(stack, hit, &mut nearby.placing, (commands, shared)),

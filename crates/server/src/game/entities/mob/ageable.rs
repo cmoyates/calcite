@@ -175,7 +175,9 @@ pub fn lock_age_with_dandelion(entity: &mut super::super::entity::Entity, held: 
     if locked {
         mob.persistence_required = true;
     }
-    let effects = vec![age_lock_sound(locked, position)];
+    // AgeableMob (26.4): a silent mob locks its age quietly.
+    let silent = data.boolean(crate::game::entities::SILENT);
+    let effects = if silent { Vec::new() } else { vec![age_lock_sound(locked, position)] };
     Some(super::interact::Interacted { swing: Some(super::interact::Swing::Predicted), held: super::interact::Held::Consumed, effects })
 }
 

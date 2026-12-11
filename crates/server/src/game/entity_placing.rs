@@ -115,7 +115,10 @@ impl Game {
         entity.body.position = [f64::from(x) + 0.5, f64::from(y), f64::from(z) + 0.5];
         entity.body.rotation = [(hanging::horizontal_index(source.facing) & 3) as f32 * QUARTER_TURN, 0.0];
         entity.apply_stack_config(stack);
+        let position = entity.body.position;
         self.add_with_uuid(level, entity);
+        // PlaceArmorStandDispenseBehavior (26.4): ArmorStandItem.playSound.
+        self.play_sound(level, &SoundEvent { name: PLACE_SOUND, source: SOUND_SOURCE_BLOCKS }, position, PLACE_VOLUME, PLACE_PITCH);
         let mut kept = stack.clone();
         kept.count -= 1;
         Some(kept)

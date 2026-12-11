@@ -1,4 +1,4 @@
-use calcite_data::damage_type_ids::{FIREBALL, SPIT, UNATTRIBUTED_FIREBALL, WIND_CHARGE};
+use calcite_data::damage_type_ids::{FIREBALL, SPIT, THROWN, UNATTRIBUTED_FIREBALL, WIND_CHARGE};
 use calcite_data::game_rule_ids::MOB_GRIEFING;
 use calcite_physics::HitResult;
 use calcite_protocol::play;
@@ -132,9 +132,7 @@ pub fn land(entity: &mut Entity, store: &Entities, (world, level): (&World, usiz
             Impact::Hatch(hatch) => Effect::Hatch(Box::new(hatch)),
             Impact::Event(event) => Effect::ToTrackers(play::entity_event(entity.id, event)),
             Impact::LevelEvent { event, pos, data } => Effect::LevelEvent(event, pos, data),
-            Impact::Sound { sound, volume, pitch, at } => {
-                Effect::Sound(crate::game::play::body::Footstep { sound: crate::game::sounds::sound_id(sound), volume, pitch, position: at }, crate::game::sounds::NEUTRAL)
-            }
+            Impact::Sound { sound, volume, at } => Effect::BallHitSound(crate::game::sounds::sound_id(sound), volume, at),
             Impact::Experience { at, toward, amount } => Effect::Experience((at, toward), amount),
             Impact::TeleportOwner(to) => Effect::TeleportOwner(to),
             Impact::Splash(splash, struck) => Effect::Splash(splash, struck),
@@ -206,9 +204,12 @@ fn wind_burst(entity: &Entity, center: [f64; 3], owner: Option<u128>) -> Explosi
 
 impl Game {
     pub(in crate::game) fn strike_source(&self, level: usize, projectile: i32, strike: &Strike) -> Option<DamageSource> {
-        let direct = self.entities[level].get(projectile).map(Source::of)?;
+        let thrown = self.entities[level].get(projectile)?;
+        let weapon = projectile::weapon_item(thrown);
+        let direct = Source::of(thrown);
         let causing = strike.owner.and_then(|owner| self.culprit_in_any_level(level, owner));
-        let direct = self.source_culprit(&direct);
+        let mut direct = self.source_culprit(&direct);
+        direct.weapon = weapon;
         let unattributed = strike.damage_type == FIREBALL.get() && causing.is_none();
         let mut source = DamageSource::of(if unattributed { UNATTRIBUTED_FIREBALL.get() } else { strike.damage_type });
         source.causing = if unattributed { Some(direct.clone()) } else { causing };
@@ -238,6 +239,10 @@ impl Game {
         };
         if self.strike_runs_post_attack(level, strike, hurt) {
             self.post_attack_effects(level, strike.target, &source);
+        } else if strike.damage_type == THROWN.get() && hurt && strike.amount > 0.0 && self.is_living(level, strike.target) {
+            // ThrowableBallProjectile.onHitEntity (26.4): a damaging snowball or ice ball runs post-attack effects with its item.
+            let weapon = source.direct.as_ref().and_then(|direct| direct.weapon.clone());
+            self.post_attack_with_item(level, strike.target, &source, weapon.as_ref().map(crate::game::enchanted_hits::Weapon::Held), false);
         }
     }
 

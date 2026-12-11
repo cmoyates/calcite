@@ -54,6 +54,8 @@ impl WorldCoordinate {
 pub enum Coordinates {
     World([WorldCoordinate; 3]),
     Local([f64; 3]),
+    /// LocalCoordinates.XZ (26.4 column_pos / vec2): [left, forwards], yaw only, height kept.
+    LocalXz([f64; 2]),
 }
 
 #[derive(Clone, Copy)]
@@ -67,13 +69,14 @@ impl Coordinates {
         match self {
             Coordinates::World(axes) => array::from_fn(|axis| axes[axis].get(source.position[axis])),
             Coordinates::Local(offsets) => local_position(source.anchored_position(), source.rotation, *offsets),
+            Coordinates::LocalXz(offsets) => local_xz_position(source.anchored_position(), source.rotation[0], *offsets),
         }
     }
 
     pub fn relative_axes(&self) -> [bool; 3] {
         match self {
             Coordinates::World(axes) => axes.map(|axis| axis.relative),
-            Coordinates::Local(_) => [true; 3],
+            Coordinates::Local(_) | Coordinates::LocalXz(_) => [true; 3],
         }
     }
 
@@ -85,7 +88,7 @@ impl Coordinates {
         let [y_rot, x_rot] = source.rotation;
         match self {
             Coordinates::World([x, y, _]) => [y.get(f64::from(y_rot)) as f32, x.get(f64::from(x_rot)) as f32],
-            Coordinates::Local(_) => [0.0, 0.0],
+            Coordinates::Local(_) | Coordinates::LocalXz(_) => [0.0, 0.0],
         }
     }
 }
@@ -113,6 +116,13 @@ fn local_position(origin: [f64; 3], [y_rot, x_rot]: [f32; 2], [left, up, forward
     array::from_fn(|axis| origin[axis] + (ahead[axis] * forwards + above[axis] * up + side[axis] * left))
 }
 
+fn local_xz_position([x, y, z]: [f64; 3], y_rot: f32, [left, forwards]: [f64; 2]) -> [f64; 3] {
+    let turn = f64::from((y_rot + RIGHT_ANGLE) * mth::DEG_TO_RAD);
+    let ahead = [f64::from(mth::cos(turn)), 0.0, f64::from(mth::sin(turn))];
+    let side = cross(ahead, [0.0, 1.0, 0.0]).map(|value| -value);
+    [x + ahead[0] * forwards + side[0] * left, y, z + ahead[2] * forwards + side[2] * left]
+}
+
 fn cross([ax, ay, az]: [f64; 3], [bx, by, bz]: [f64; 3]) -> [f64; 3] {
     [ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx]
 }
@@ -121,6 +131,7 @@ pub fn parse(reader: &mut StringReader, kind: CoordinateType) -> Result<Coordina
     let local = reader.peek() == Some(LOCAL);
     match kind {
         CoordinateType::Vec3 | CoordinateType::Offset | CoordinateType::BlockPos if local => parse_local(reader),
+        CoordinateType::ColumnPos | CoordinateType::Vec2 if local => parse_local_xz(reader),
         CoordinateType::Vec3 => parse_world(reader, Number::Double { center: true }, Number::Double { center: false }),
         CoordinateType::Offset => parse_world(reader, Number::Double { center: false }, Number::Double { center: false }),
         CoordinateType::BlockPos => parse_world(reader, Number::Int, Number::Int),
@@ -208,6 +219,13 @@ fn parse_local(reader: &mut StringReader) -> Result<Coordinates, CommandError> {
     let up = then(reader, start, POS3D_INCOMPLETE, |reader| read_local(reader, start))?;
     let forwards = then(reader, start, POS3D_INCOMPLETE, |reader| read_local(reader, start))?;
     Ok(Coordinates::Local([left, up, forwards]))
+}
+
+fn parse_local_xz(reader: &mut StringReader) -> Result<Coordinates, CommandError> {
+    let start = reader.cursor();
+    let left = read_local(reader, start)?;
+    let forwards = then(reader, start, POS2D_INCOMPLETE, |reader| read_local(reader, start))?;
+    Ok(Coordinates::LocalXz([left, forwards]))
 }
 
 fn read_local(reader: &mut StringReader, start: usize) -> Result<f64, CommandError> {

@@ -58,11 +58,13 @@ pub enum ItemAction {
     DropAllItems,
     DropItem,
     ReleaseUseItem,
+    /// 26.4: stop using the held item without releasing it.
+    CancelUseItem,
     SwapItemWithOffhand,
     Stab,
 }
 
-const ITEM_ACTIONS: [ItemAction; 9] = [
+const ITEM_ACTIONS: [ItemAction; 10] = [
     ItemAction::StartDestroyBlock,
     ItemAction::ChangeDestroyDirection,
     ItemAction::AbortDestroyBlock,
@@ -70,6 +72,7 @@ const ITEM_ACTIONS: [ItemAction; 9] = [
     ItemAction::DropAllItems,
     ItemAction::DropItem,
     ItemAction::ReleaseUseItem,
+    ItemAction::CancelUseItem,
     ItemAction::SwapItemWithOffhand,
     ItemAction::Stab,
 ];

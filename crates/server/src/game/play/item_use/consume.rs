@@ -15,7 +15,7 @@ use super::super::sight::Signal;
 use super::{Held, Stage, Swing, UseContext, UseResult};
 use crate::game::Shared;
 use crate::outbox::Outbox;
-use crate::game::sounds::{NEUTRAL, PLAYERS};
+use crate::game::sounds::PLAYERS;
 
 const MOB_EFFECTS: &str = "minecraft:mob_effect";
 const EAT: &str = "minecraft:eat";
@@ -109,11 +109,14 @@ impl PlayListener {
         let Some(food) = used.food() else {
             return;
         };
-        let pitch = self.random.triangle_f32(1.0, FOOD_PITCH_SPREAD);
-        self.sound_for_all(consumable.sound, NEUTRAL, 1.0, pitch, context);
+        // FoodProperties.onConsume (26.4): both sounds go through Player.playSound, to everyone else.
+        if let Some(sound) = consumable.sound {
+            let pitch = self.random.triangle_f32(1.0, FOOD_PITCH_SPREAD);
+            self.sound_for_others(sound, PLAYERS, 1.0, pitch, context);
+        }
         self.food.add(food.nutrition, food.saturation);
         let pitch = self.random.next_float() * (1.0 - DRINK_PITCH_MIN) + DRINK_PITCH_MIN;
-        self.sound_for_all(registered(BURP), PLAYERS, BURP_VOLUME, pitch, context);
+        self.sound_for_others(registered(BURP), PLAYERS, BURP_VOLUME, pitch, context);
     }
 
     fn drink_potion(&mut self, used: &ItemStack, context: &mut UseContext) {
@@ -161,16 +164,22 @@ impl PlayListener {
     }
 
     pub(super) fn emit_consume_effects(&mut self, consumable: &Consumable, stack: &ItemStack, particles: i32, context: &mut UseContext) {
-        let eat_volume = if self.random.next_boolean() { QUIET_EAT } else { 1.0 };
-        let eat_pitch = self.random.triangle_f32(1.0, EAT_PITCH_SPREAD);
-        let drink_pitch = self.random.next_float() * (1.0 - DRINK_PITCH_MIN) + DRINK_PITCH_MIN;
-        let (volume, pitch) = if consumable.drinks() { (DRINK_VOLUME, drink_pitch) } else { (eat_volume, eat_pitch) };
+        // Consumable.emitParticlesAndSounds (26.4): particles first, then only the chosen sound's draws.
         if consumable.has_consume_particles && !stack.is_empty() {
             for _ in 0..particles * PARTICLE_DRAWS {
                 self.random.next_float();
             }
         }
-        self.sound_for_others(consumable.sound, PLAYERS, volume, pitch, context);
+        let Some(sound) = consumable.sound else {
+            return;
+        };
+        let (volume, pitch) = if consumable.drinks() {
+            (DRINK_VOLUME, self.random.next_float() * (1.0 - DRINK_PITCH_MIN) + DRINK_PITCH_MIN)
+        } else {
+            let volume = if self.random.next_boolean() { QUIET_EAT } else { 1.0 };
+            (volume, self.random.triangle_f32(1.0, EAT_PITCH_SPREAD))
+        };
+        self.sound_for_others(sound, PLAYERS, volume, pitch, context);
     }
 
     pub(in crate::game::play) fn apply_consume_effect<'b>(&mut self, effect: ConsumeEffect, context: &mut impl Stage<'b>) {

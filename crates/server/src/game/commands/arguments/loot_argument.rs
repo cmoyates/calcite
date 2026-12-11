@@ -6,10 +6,107 @@ use calcite_brigadier::StringReader;
 use calcite_loot::decode::LootDecoder;
 use calcite_loot::{IntProvider, Loot, LootCondition, LootFloat, LootFunction, LootTable, SharedText};
 
-use super::super::message::CommandError;
+use super::super::message::{CommandError, failure};
+use crate::log;
 use super::resource_or_id::{ResourceOrId, parse_decoded};
 
 const PREDICATES: &str = "minecraft:predicate";
+
+pub const PREDICATE_SET: &str = "minecraft:command_predicate";
+pub const MODIFIER_SET: &str = "minecraft:command_modifier";
+pub const SLOT_SOURCE_SET: &str = "minecraft:command_slot_source";
+
+/// LootCommand: `loot ... fish <loot_table>` reads a fishing table, `loot ... loot <loot_table>` a chest one.
+pub fn table_set(path: &str) -> &'static str {
+    match path.contains(" fish ") {
+        true => "minecraft:fishing",
+        false => "minecraft:chest",
+    }
+}
+
+/// LootContextSources: the compute context a provider argument hangs under.
+pub fn compute_set(path: &str) -> &'static str {
+    if path.contains("compute block ") {
+        "minecraft:command_compute_position"
+    } else if path.contains("compute entity ") {
+        "minecraft:command_compute_entity"
+    } else {
+        "minecraft:command_compute_default"
+    }
+}
+
+/// How loot arguments are validated while a command is parsed (ValidationWrapper.Provider).
+enum Validating {
+    /// Suggestions and other lazy parses: not at all.
+    Lazy,
+    /// Commands run now: each argument as it is read; errors fail it.
+    Immediate,
+    /// Function lines: collected for the line's parser, keyed by holder (registry kind and registered name) and context set.
+    Collecting(Vec<(Option<CollectedKey>, Vec<calcite_loot::validate::Problem>)>),
+}
+
+/// (registry, registered name, context set).
+type CollectedKey = (&'static str, String, String);
+
+thread_local! {
+    static VALIDATING: std::cell::RefCell<Validating> = const { std::cell::RefCell::new(Validating::Lazy) };
+}
+
+/// Runs a parse whose loot arguments are validated as they are read.
+pub fn validating_loot<T>(parse: impl FnOnce() -> T) -> T {
+    let previous = VALIDATING.replace(Validating::Immediate);
+    let result = parse();
+    VALIDATING.set(previous);
+    result
+}
+
+/// Runs a function parse (ValidationWrapper.Provider.Collecting): returns the problems of every loot argument read.
+pub fn collecting_loot<T>(parse: impl FnOnce() -> T) -> (T, Vec<calcite_loot::validate::Problem>) {
+    let previous = VALIDATING.replace(Validating::Collecting(Vec::new()));
+    let result = parse();
+    let collected = match VALIDATING.replace(previous) {
+        Validating::Collecting(collected) => collected.into_iter().flat_map(|(_, problems)| problems).collect(),
+        _ => Vec::new(),
+    };
+    (result, collected)
+}
+
+/// ValidationWrapper.validateStandAlone: logs the errors and fails the argument.
+pub fn validate_part(name: Option<&str>, set: &str, part: calcite_loot::validate::CommandPart<'_>) -> Result<(), CommandError> {
+    VALIDATING.with_borrow_mut(|validating| match validating {
+        Validating::Lazy => Ok(()),
+        Validating::Immediate => {
+            let errors: Vec<_> = calcite_loot::validate_command(name, set, part).into_iter().filter(|problem| problem.error).collect();
+            if errors.is_empty() {
+                return Ok(());
+            }
+            let report = calcite_loot::validate::tree_report(&errors.iter().collect::<Vec<_>>());
+            log::warn(&format!("Failed to validate {}: {report}", name.unwrap_or("[unregistered]")));
+            Err(failure("argument.resource.validation_failed", Vec::new()))
+        }
+        Validating::Collecting(collected) => {
+            // A holder's registry follows from the part kind: a predicate and a table may share a name.
+            let key = name.map(|name| (part.registry(), name.to_owned(), set.to_owned()));
+            if key.is_none() || !collected.iter().any(|(known, _)| *known == key) {
+                collected.push((key, calcite_loot::validate_command(name, set, part)));
+            }
+            Ok(())
+        }
+    })
+}
+
+pub fn validated(argument: LootArgument, set: &str) -> Result<LootArgument, CommandError> {
+    use calcite_loot::validate::CommandPart;
+    let part = match &argument.kind {
+        Kind::Predicate(held) => CommandPart::Condition(held),
+        Kind::Int(provider) => CommandPart::Int(provider),
+        Kind::Float(provider) => CommandPart::Float(provider),
+        Kind::Modifier(held, _) => CommandPart::Function(held),
+        Kind::Table(held, _) => CommandPart::Table(held),
+    };
+    validate_part(argument.name.as_deref(), set, part)?;
+    Ok(argument)
+}
 const INT_PROVIDERS: &str = "minecraft:context_int_provider";
 const FLOAT_PROVIDERS: &str = "minecraft:context_float_provider";
 const MODIFIERS: &str = "minecraft:item_modifier";

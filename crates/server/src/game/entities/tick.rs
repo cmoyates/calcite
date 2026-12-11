@@ -307,6 +307,7 @@ impl Game {
             held_item: collider.held_item,
             walks_on_powder_snow: collider.walks_on_powder_snow,
             fall_distance: player.fall_distance(),
+            input: player.last_input(),
         }
     }
 

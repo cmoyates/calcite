@@ -77,6 +77,8 @@ pub struct Entity {
     pub invulnerable: bool,
     pub invulnerable_time: i32,
     pub boarding_cooldown: i32,
+    /// Entity.extinguishSoundCooldown (26.4).
+    pub extinguish_sound_cooldown: i32,
     pub fire_ticks: i32,
     pub glowing_tag: bool,
     pub name_settled: bool,
@@ -163,6 +165,7 @@ impl Entity {
             vehicle: None,
             passengers: Vec::new(),
             boarding_cooldown: 0,
+            extinguish_sound_cooldown: 0,
             leash: None,
             last_known_speed: [0.0; 3],
             last_known_position: None,
@@ -329,6 +332,7 @@ impl Entity {
         if self.boarding_cooldown > 0 {
             self.boarding_cooldown -= 1;
         }
+        self.extinguish_sound_cooldown = self.extinguish_sound_cooldown.saturating_sub(1);
         self.was_in_powder_snow = std::mem::take(&mut self.in_powder_snow);
         self.wetness.eyes_were_in_water = self.eye_in_water();
         self.update_fluid_interaction(place, effects);

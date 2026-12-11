@@ -178,14 +178,6 @@ impl Skeleton {
         (self.breed == Breed::Wither).then_some((WITHER, WITHER_HIT_TICKS))
     }
 
-    pub fn ignores_effect(&self, effect: usize) -> bool {
-        match self.breed {
-            Breed::Wither => effect == WITHER,
-            Breed::Parched => effect == WEAKNESS,
-            Breed::Skeleton | Breed::Stray | Breed::Bogged => false,
-        }
-    }
-
     pub fn save(&self, data: &SynchedData, in_powder_snow: bool, put: &mut impl FnMut(&str, Tag)) {
         if let Some(freezing) = &self.freezing {
             freezing.save(data, in_powder_snow, put);
@@ -215,10 +207,6 @@ pub fn set_sheared(data: &mut SynchedData, sheared: bool) {
 
 pub fn is_bow(stack: Option<&ItemStack>) -> bool {
     stack.is_some_and(|stack| calcite_data::entry_id("minecraft:item", BOW) == Some(stack.item))
-}
-
-pub fn never_freezes(kind: usize) -> bool {
-    calcite_data::entity_types()[kind].name == SKELETON
 }
 
 pub fn holds_bow(mob: &MobState) -> bool {

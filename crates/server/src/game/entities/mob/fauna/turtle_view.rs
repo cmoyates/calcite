@@ -22,7 +22,8 @@ const EGG_KINDS: i32 = 4;
 const ENTITY_ACTION: &str = "minecraft:entity_action";
 
 pub struct LaidEgg {
-    pub sound: Footstep,
+    /// None for a silent turtle (26.4).
+    pub sound: Option<Footstep>,
     pub egg: [i32; 3],
     pub eggs: i32,
 }
@@ -164,8 +165,10 @@ impl TurtleView for MobCtx<'_> {
 
     fn lay_egg(&mut self, egg: [i32; 3]) {
         let position = self.me.body.block_position().map(|axis| f64::from(axis) + 0.5);
-        let pitch = LAY_PITCH + self.level_random.next_float() * LAY_PITCH_SPREAD;
-        let sound = Footstep { sound: crate::game::sounds::sound_id(turtle::LAY_EGG_SOUND), volume: LAY_VOLUME, pitch, position };
+        let sound = (!self.synched_bool(crate::game::entities::SILENT)).then(|| {
+            let pitch = LAY_PITCH + self.level_random.next_float() * LAY_PITCH_SPREAD;
+            Footstep { sound: crate::game::sounds::sound_id(turtle::LAY_EGG_SOUND), volume: LAY_VOLUME, pitch, position }
+        });
         let eggs = self.random.next_int_bounded(EGG_KINDS) + 1;
         self.strike(Effect::LayEgg(Box::new(LaidEgg { sound, egg, eggs })));
         self.synched.push((TURTLE_HAS_EGG, EntityValue::Bool(false)));

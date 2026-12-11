@@ -24,6 +24,7 @@ const BURN_VOLUME: f32 = 0.4;
 const BURN_PITCH: f32 = 2.0;
 const BURN_SPREAD: f32 = 0.4;
 const EXTINGUISH_VOLUME: f32 = 0.7;
+const EXTINGUISH_COOLDOWN: i32 = 20;
 const EXTINGUISH_PITCH: f32 = 1.6;
 const EXTINGUISH_SPREAD: f32 = 0.4;
 const BURN_SOUND: &str = "minecraft:entity.generic.burn";
@@ -79,6 +80,7 @@ pub trait Insider {
     fn invulnerable_to(&self, source: &DamageSource) -> bool;
     fn add_effect(&mut self, effect: EffectInstance);
     fn silent(&self) -> bool;
+    fn extinguish_sound_cooldown(&mut self) -> &mut i32;
     /// EntityFluidInteraction.getFallDistanceMultiplier for the fluids from the last fluid update and this walk.
     fn fall_distance_multiplier(&self) -> f32;
     fn visit_fluid_while_moving(&mut self, kind: calcite_data::FluidType);
@@ -371,7 +373,15 @@ fn lava_hurt(insider: &mut impl Insider) {
     }
 }
 
+/// Entity.playEntityOnFireExtinguishedSound (26.4): at most once per 20 ticks, and not for silent entities.
 fn extinguish_sound(insider: &mut impl Insider) {
+    if *insider.extinguish_sound_cooldown() > 0 {
+        return;
+    }
+    *insider.extinguish_sound_cooldown() = EXTINGUISH_COOLDOWN;
+    if insider.silent() {
+        return;
+    }
     let pitch = EXTINGUISH_PITCH + (insider.next_float() - insider.next_float()) * EXTINGUISH_SPREAD;
     let sound = Footstep {
         sound: crate::game::sounds::sound_id(EXTINGUISH_SOUND),

@@ -117,6 +117,10 @@ pub enum Effect {
     HitBlock(Box<crate::game::enchanted_hits::BlockStrike>),
     FlushLevelEvents,
     Ignite([i32; 3]),
+    /// FlintAndSteelItem.playSound (true, PLAYERS) / FireChargeItem.playSound (false); pitch from the level random.
+    IgnitionSound([i32; 3], bool),
+    /// ThrowableBallProjectile.onHit: NEUTRAL, pitch 0.4 / (level random * 0.4 + 0.8).
+    BallHitSound(u32, f32, [f64; 3]),
     Trample(crate::game::fall_blocks::Trampled, f64),
     FallingHurt(Box<super::falling_land::FallingHurt>),
     CrackEgg([i32; 3]),
@@ -130,6 +134,8 @@ pub enum Effect {
     RemovedFromFrame(i32, [i32; 3]),
     HurtByPlayer(u128, Box<crate::game::play::Hurt>),
     Disk(Box<mob::DiskPlacement>),
+    /// Shulker.tick (26.4): a down-attached shulker steps on the brittle ice below it.
+    CrackBrittleIce([i32; 3]),
     ChangedBlock,
     Fuel([f64; 3]),
     CartCommand(Box<super::minecart::CartCommand>),

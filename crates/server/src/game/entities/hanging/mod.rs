@@ -2,7 +2,7 @@ pub mod frame;
 pub mod painting;
 
 use calcite_data::entity_data_ids::HANGING_ENTITY_DATA_DIRECTION;
-use calcite_data::{BlockState, Direction, GameEvent, data_serializers};
+use calcite_data::{BlockState, Direction, data_serializers};
 use calcite_nbt::{Compound, Tag};
 use calcite_protocol::play::EntityValue;
 
@@ -114,8 +114,19 @@ pub fn is_supporting(state: BlockState) -> bool {
     state.is_solid() || is_diode(state.block().redstone_rule())
 }
 
-pub fn collides(world: &World, level: usize, position: [f64; 3], area: Aabb) -> bool {
-    !no_collision(world, level, area, Fluids::Pass) || hits_border(&world.levels[level].border, position, &area)
+/// HangingEntity.collidesWithBlocks (26.4): survival ignores the world border; only placement checks it.
+pub fn collides(world: &World, level: usize, area: Aabb) -> bool {
+    !no_collision(world, level, area, Fluids::Pass)
+}
+
+/// HangingEntity.canBePlaced (26.4): no world border collision, then survives.
+pub fn can_be_placed(entity: &Entity, world: &World, level: usize, store: &Entities) -> bool {
+    let area = match &entity.behavior {
+        Behavior::Frame(_) => frame::pop_area(entity),
+        Behavior::Painting(_) => painting::pop_area(entity),
+        _ => return false,
+    };
+    !hits_border(&world.levels[level].border, entity.body.position, &area) && survives(entity, world, level, store)
 }
 
 pub fn coexists(store: &Entities, id: i32, area: &Aabb, (kind, direction): (Option<usize>, Direction)) -> bool {
@@ -163,7 +174,7 @@ pub fn candidate(kind: usize, (pos, direction): ([i32; 3], Direction), held: &ca
         _ => return None,
     }
     entity.apply_stack_config(held);
-    survives(&entity, world, level, store).then_some(entity)
+    can_be_placed(&entity, world, level, store).then_some(entity)
 }
 
 pub fn walls_only(kind: usize) -> bool {
@@ -207,11 +218,9 @@ pub fn attached_hurt(entity: &mut Entity, source: &DamageSource, invulnerable: b
     let mut effects = on_killed(entity);
     entity.removed = true;
     effects.push(Effect::Discard);
+    // Entity.kill (26.4): ENTITY_DIE comes from the entity itself.
+    effects.push(game_event(entity, ENTITY_DIE));
     let causer = source.causing.as_ref().map(|causing| causing.uuid);
-    effects.push(match causer {
-        Some(uuid) => Effect::OwnerGameEvent(GameEvent::named(ENTITY_DIE), entity.body.position, Some(uuid)),
-        None => game_event(entity, ENTITY_DIE),
-    });
     effects.extend(drop_item(entity, cause_of(source), entity_drops, causer));
     Some(effects)
 }

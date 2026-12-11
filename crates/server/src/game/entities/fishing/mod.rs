@@ -4,7 +4,7 @@ mod reeling;
 use calcite_data::entity_data_ids::{FISHING_HOOK_DATA_BITING, FISHING_HOOK_DATA_HOOKED_ENTITY};
 use calcite_java::mth;
 use calcite_protocol::play::EntityValue;
-use calcite_random::{LegacyRandom, RandomSource, unique_seed};
+use calcite_random::{LegacyRandom, RandomSource};
 
 use super::data::SynchedData;
 use super::entity::{Behavior, Entity};
@@ -71,7 +71,8 @@ impl HookState {
             biting: false,
             left_owner: false,
             has_been_shot: false,
-            synchronized: LegacyRandom::new(unique_seed()),
+            // 26.4: RandomSource.create(0L); the bite dip continues from whatever the last pull left.
+            synchronized: LegacyRandom::new(0),
         };
         Some((state, data))
     }

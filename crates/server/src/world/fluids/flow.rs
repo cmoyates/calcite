@@ -5,7 +5,7 @@ use calcite_data::{Block, BlockState, Direction, FluidState, FluidType, LiquidCo
 use calcite_random::RandomSource;
 
 use super::super::Level;
-use super::super::blocks::{Pos, UPDATE_ALL, named};
+use super::super::blocks::{Pos, UPDATE_ALL, UPDATE_LIMIT, named};
 use super::{HORIZONTAL, LAVA};
 
 const NO_SLOPE: i32 = 1000;
@@ -145,18 +145,14 @@ impl Level {
             self.place_liquid(pos, state, target);
             return;
         }
+        // FlowingFluid.spreadTo (26.4): the replaced block is destroyed (event and drops); lava fizzes first.
         if !state.is_air() {
-            self.before_destroying_block(kind, pos, state);
+            if kind == *LAVA {
+                self.fizz(pos);
+            }
+            self.destroy_block(pos, true, UPDATE_LIMIT);
         }
         self.set_block(pos, target.legacy_block(), UPDATE_ALL);
-    }
-
-    fn before_destroying_block(&mut self, kind: FluidType, pos: Pos, state: BlockState) {
-        if kind == *LAVA {
-            self.fizz(pos);
-        } else {
-            self.drop_resources(state, pos);
-        }
     }
 
     fn slope_distance(&self, kind: FluidType, pos: Pos, pass: i32, from: Direction, state: BlockState, context: &mut SpreadContext) -> i32 {

@@ -56,6 +56,13 @@ pub enum Rebound {
     Shoved([f64; 3]),
 }
 
+const ZERO_DAMAGE_KNOCKBACK_TAG: &str = "minecraft:knocks_back_players_even_with_zero_damage";
+/// A zero-damage hit still counts (26.4) when it strikes with an item from #knocks_back_players_even_with_zero_damage.
+pub fn knocks_back_without_damage(source: &DamageSource) -> bool {
+    let weapon = source.direct.as_ref().and_then(|direct| direct.weapon.as_ref());
+    weapon.is_some_and(|weapon| calcite_items::item_tag(ZERO_DAMAGE_KNOCKBACK_TAG).is_some_and(|items| items.contains(&weapon.item)))
+}
+
 pub fn rebound(source: &DamageSource, damage: f32, blocked: f32) -> Option<Rebound> {
     if blocked <= 0.0 || source.is(IS_PROJECTILE) {
         return None;
@@ -95,16 +102,19 @@ impl PlayListener {
         }
     }
 
+    /// LivingEntity.applyItemBlocking (26.4): None unless some damage was blocked; a zero-damage knockback hit is
+    /// blocked whole (as if it dealt 1) without wearing the item.
     pub(super) fn apply_item_blocking(&mut self, source: &DamageSource, damage: f32, arena: &mut Arena) -> Option<Blocked> {
-        if damage <= 0.0 {
-            return None;
-        }
         let stack = self.item_blocking_with()?;
         let blocking = stack.attack_blocking()?;
         if blocking.bypassed_by(source.kind as u32) || source.direct.as_ref().is_some_and(|direct| direct.pierces) {
             return None;
         }
         let angle = angle_to(source.source_position(), self.movement.body.position, self.movement.body.head);
+        if damage <= 0.0 {
+            let blocks = knocks_back_without_damage(source) && blocking.blocked_damage(source.kind as u32, 1.0, angle) > 0.0;
+            return blocks.then(|| Blocked { amount: 0.0, sound: blocking.block_sound.map(held_sound), broke: false });
+        }
         let amount = blocking.blocked_damage(source.kind as u32, damage, angle);
         let broke = self.hurt_blocking_item(&stack, &blocking, amount, arena);
         match rebound(source, damage, amount) {
@@ -119,7 +129,7 @@ impl PlayListener {
         if amount > 0.0 && !broke && !source.is(IS_PROJECTILE) && let Some(attacker) = source.direct.as_ref().filter(|direct| direct.living() && direct.disables_blocking > 0.0) {
             self.disable_blocking(&stack, &blocking, attacker.disables_blocking, arena);
         }
-        Some(Blocked { amount, sound: blocking.block_sound.map(held_sound), broke })
+        (amount > 0.0).then(|| Blocked { amount, sound: blocking.block_sound.map(held_sound), broke })
     }
 
     fn thrown_by(&mut self, power: f64, from: [f64; 3], arena: &Arena) {
@@ -133,7 +143,7 @@ impl PlayListener {
     }
 
     pub(in crate::game) fn blocks_with_item(&mut self, source: &DamageSource, damage: f32, arena: &mut Arena) -> bool {
-        self.apply_item_blocking(source, damage, arena).is_some_and(|blocked| blocked.amount > 0.0)
+        self.apply_item_blocking(source, damage, arena).is_some()
     }
 
     fn hurt_blocking_item(&mut self, stack: &ItemStack, blocking: &BlocksAttacks, amount: f32, arena: &mut Arena) -> bool {

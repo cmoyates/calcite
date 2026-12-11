@@ -4,7 +4,7 @@ use std::rc::Rc;
 use calcite_java::{format_decimal, string_hash};
 use calcite_nbt::{Compound, Tag};
 
-use super::super::commands::{Chain, Source, exception_text, parse_line};
+use super::super::commands::{Chain, Source, collecting_loot, exception_text, parse_line};
 use super::super::text::Text;
 use super::template::StringTemplate;
 use super::{Instantiated, Instantiation};
@@ -67,7 +67,20 @@ impl Macro {
         Ok(function)
     }
 
+    /// MacroFunction.substituteAndParse (26.4): one parser for the whole instantiation, closed (validating its loot
+    /// arguments) even when a line fails.
     fn substitute_and_parse(&self, id: &str, values: &[String]) -> Result<Instantiated, Instantiation> {
+        let (parsed, problems) = collecting_loot(|| self.substitute_lines(id, values));
+        let closed = super::parse::close_parser(id, &problems);
+        let parsed = parsed?;
+        closed.map_err(|message| {
+            let arguments = vec![Tag::String(id.to_owned()), Tag::String(message)];
+            Instantiation::Failed(Text::translatable("commands.function.error.validation", arguments).into_tag())
+        })?;
+        Ok(parsed)
+    }
+
+    fn substitute_lines(&self, id: &str, values: &[String]) -> Result<Instantiated, Instantiation> {
         let mut lines = Vec::with_capacity(self.entries.len());
         for entry in &self.entries {
             match entry {

@@ -27,7 +27,7 @@ fn flag(value: bool) -> Tag {
 
 
 impl MobState {
-    pub fn save(&self, data: &SynchedData, tick_count: i32, (eyes_in_water, in_powder_snow, freezing): (bool, bool, bool), put: &mut impl FnMut(&str, Tag)) {
+    pub fn save(&self, data: &SynchedData, tick_count: i32, (eyes_in_water, freezing): (bool, bool), put: &mut impl FnMut(&str, Tag)) {
         let living = &self.living;
         put("Health", Tag::Float(health(data)));
         put("HurtTime", Tag::Short(living.hurt_time as i16));
@@ -97,7 +97,7 @@ impl MobState {
                     villager.save(data, put);
                 }
             }
-            MobKind::Hostile(hostile) => hostile.save(data, in_powder_snow, put),
+            MobKind::Hostile(hostile) => hostile.save(data, freezing, put),
             MobKind::Bat(_) => super::bat::save(data, put),
             MobKind::Golem(golem) => golem.save(data, put),
             MobKind::Raider(raider) => raider.save(put),

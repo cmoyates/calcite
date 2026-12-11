@@ -105,13 +105,17 @@ fn tame(entity: &mut Entity, player: &Interactor) -> Interacted {
     let owned = owned_by(entity, player);
     let collar_dye = !held.is_empty() && in_item_tag(held.item, COLLAR_DYES);
     if collar_dye && owned {
-        return recolor(entity, player).unwrap_or_else(|| animal_interact(entity, player));
-    }
-    if let Some(worn) = equip_armor(entity, player, owned) {
-        return worn;
-    }
-    if let Some(repaired) = repair_armor(entity, player, owned) {
-        return repaired;
+        // Wolf.mobInteract (26.4): the same color falls through to the parent and the sit toggle.
+        if let Some(recolored) = recolor(entity, player) {
+            return recolored;
+        }
+    } else {
+        if let Some(worn) = equip_armor(entity, player, owned) {
+            return worn;
+        }
+        if let Some(repaired) = repair_armor(entity, player, owned) {
+            return repaired;
+        }
     }
     let result = animal_interact(entity, player);
     if result.swing.is_some() || !owned {
@@ -137,7 +141,8 @@ fn recolor(entity: &mut Entity, player: &Interactor) -> Option<Interacted> {
         return None;
     }
     wolf::set_collar_color(&mut entity.data, color);
-    done(Swing::Predicted, Held::Consumed, Vec::new())
+    // Wolf.mobInteract (26.4): the dye sound, to everyone but the dyer.
+    done(Swing::Predicted, Held::Consumed, vec![super::super::sheep::dye_sound(entity, Some(player.uuid))])
 }
 
 fn equip_armor(entity: &mut Entity, player: &Interactor, owned: bool) -> Option<Interacted> {

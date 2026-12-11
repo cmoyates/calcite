@@ -59,6 +59,8 @@ pub struct PlayerGlimpse {
     pub held_item: Option<u32>,
     pub walks_on_powder_snow: bool,
     pub fall_distance: f64,
+    /// ServerPlayer.getLastClientInput flags (forward 1, backward 2, ...).
+    pub input: u8,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

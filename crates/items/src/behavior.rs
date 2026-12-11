@@ -95,11 +95,14 @@ fn max_stack_size_of(item: u32, patch: &Patch) -> i32 {
 
 pub struct Equippable<'a> {
     pub slot: EquipmentSlot,
-    pub sound: EquipSound<'a>,
+    pub sound: Option<EquipSound<'a>>,
     pub dispensable: bool,
     pub swappable: bool,
     pub damage_on_hurt: bool,
     pub equip_on_interact: bool,
+    /// Equippable.canBeSheared.
+    pub can_be_sheared: bool,
+    /// Equippable.shearingSound: absent means shearing is silent (26.4).
     pub shearing: Option<EquipSound<'a>>,
     allowed_entities: &'a Value,
 }
@@ -121,6 +124,10 @@ fn holder_set_contains(set: &Value, registry: &str, id: u32) -> Option<bool> {
 pub enum EquipSound<'a> {
     Registered(u32),
     Direct(&'a str, Option<f32>),
+}
+
+fn optional_holder(holder: &Value) -> Option<EquipSound<'_>> {
+    (!matches!(holder, Value::Absent)).then(|| sound_holder(holder))
 }
 
 fn sound_holder(holder: &Value) -> EquipSound<'_> {
@@ -386,8 +393,9 @@ impl ItemStack {
         let sheared = matches!(equippable.field(CAN_BE_SHEARED_FIELD), Value::Bool(true));
         Some(Equippable {
             slot: EquipmentSlot::from_index(*slot),
-            sound: sound_holder(equippable.field(1)),
-            shearing: sheared.then(|| sound_holder(equippable.field(SHEARING_SOUND_FIELD))),
+            sound: optional_holder(equippable.field(1)),
+            can_be_sheared: sheared,
+            shearing: optional_holder(equippable.field(SHEARING_SOUND_FIELD)),
             dispensable: matches!(equippable.field(DISPENSABLE_FIELD), Value::Bool(true)),
             swappable: matches!(equippable.field(SWAPPABLE_FIELD), Value::Bool(true)),
             damage_on_hurt: matches!(equippable.field(DAMAGE_ON_HURT_FIELD), Value::Bool(true)),
@@ -428,6 +436,14 @@ impl ItemStack {
             return Err(format!(
                 "Item stack with stack size of {} was larger than maximum: {max}",
                 self.count
+            ));
+        }
+        // ItemStack.validateStrict (26.4): a broken stack is invalid.
+        if self.is_broken() {
+            return Err(format!(
+                "Item stack damage {} was equal to or greater than maximum: {}",
+                self.damage_value(),
+                self.max_damage_or_zero()
             ));
         }
         Ok(())

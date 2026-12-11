@@ -45,6 +45,15 @@ const FIRED: &[(&str, bool)] = &[
     ("setblock 32 -60 42 air", false),
     ("setblock 32 -60 42 redstone_block", true),
     ("data get block 31 -60 42 Items", false),
+    // A removed dispense_behavior runs nothing: the failure click, the stick kept.
+    ("setblock 31 -60 52 dispenser[facing=west]{Items:[{Slot:0b,id:\"minecraft:stick\",count:1,components:{\"!minecraft:dispense_behavior\":{}}}]}", false),
+    ("setblock 32 -60 52 redstone_block", true),
+    ("data get block 31 -60 52 Items", false),
+    // A patched dispense_behavior wins over the item's: dirt that shears finds nothing to shear and stays.
+    ("setblock 32 -60 52 air", false),
+    ("setblock 31 -60 52 dispenser[facing=west]{Items:[{Slot:0b,id:\"minecraft:dirt\",count:1,components:{\"minecraft:dispense_behavior\":\"minecraft:shears\"}}]}", false),
+    ("setblock 32 -60 52 redstone_block", true),
+    ("data get block 31 -60 52 Items", false),
 ];
 
 const CLEARED: &[&str] = &["kill @e[type=!player]"];

@@ -50,8 +50,11 @@ const CHEST: [i32; 3] = [2, -60, 0];
 const CHEST_TOP: [f32; 3] = [0.5, 0.875, 0.5];
 const OPENING: &[&str] = &["tp @s 0.5 -60 0.5 -90 0", "clear", "setblock 2 -60 0 chest[facing=west]{LootTable:\"edits:resolved\"}"];
 
+/// 26.4 validates a command's loot table against its context: these need an attacking entity, so give nothing.
+const REJECTED: &[&str] = &["loot give @s loot edits:contents", "loot give @s loot edits:resolved"];
+
 fn gives(commands: &[&'static str]) -> Vec<&'static str> {
-    commands.iter().copied().filter(|command| command.starts_with("loot give")).collect()
+    commands.iter().copied().filter(|command| command.starts_with("loot give") && !REJECTED.contains(command)).collect()
 }
 
 pub fn compare(pair: &mut Pair) -> Vec<String> {

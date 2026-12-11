@@ -194,7 +194,7 @@ impl PlayListener {
             nearby.leash.tail = Some((request.hand, animation));
             return;
         }
-        let attempt = stack.is_some_and(placement_attempt);
+        let attempt = stack.is_some_and(|stack| placement_attempt(stack) && !self.item_use.is_on_cooldown(stack));
         let direction = hit.direction;
         if direction == Direction::Up && !used.consumes() && pos[1] >= max_y && attempt {
             self.send_build_limit(commands, true, max_y);
@@ -402,7 +402,10 @@ fn is_sign(state: calcite_data::BlockState) -> bool {
     matches!(state.block().use_item_rule(), UseItemRule::Sign | UseItemRule::CeilingHangingSign | UseItemRule::WallHangingSign)
 }
 
+/// ServerGamePacketListenerImpl.wasBlockPlacementAttempt (26.4 adds flint and steel and fire charges).
 fn placement_attempt(stack: &ItemStack) -> bool {
     let interaction = item_interaction(stack.item);
-    interaction.block >= 0 || interaction.places_fluid
+    interaction.block >= 0 || interaction.places_fluid || IGNITERS.iter().any(|name| crate::world::blocks::item_named(name) == stack.item)
 }
+
+const IGNITERS: [&str; 2] = ["minecraft:flint_and_steel", "minecraft:fire_charge"];

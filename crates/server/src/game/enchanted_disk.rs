@@ -6,6 +6,12 @@ use crate::messages::ConnectionId;
 use crate::physics::Aabb;
 
 impl Game {
+    /// ReplaceDisk.apply (26.4): a Mob only replaces blocks when mobGriefing is on.
+    pub(in crate::game) fn disk_allowed(&self, level: usize, id: i32) -> bool {
+        let is_mob = self.entities[level].get(id).is_some_and(|entity| calcite_data::entity_is(entity.kind, "Mob"));
+        !is_mob || self.shared.world.rules.boolean(calcite_data::game_rule_ids::MOB_GRIEFING)
+    }
+
     pub(in crate::game) fn place_mob_disk(&mut self, level: usize, placement: &DiskPlacement) {
         let obstacles = self.building_blockers(level, &disk_reach(placement.position));
         let world = &mut self.shared.world.levels[level];

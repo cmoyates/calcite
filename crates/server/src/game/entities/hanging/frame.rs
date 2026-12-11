@@ -89,6 +89,8 @@ impl FrameState {
     }
 }
 
+const DOWN_DROP_OFFSET: f32 = -0.25;
+
 fn empty() -> ItemStack {
     ItemStack::new(0, 0, Patch::default())
 }
@@ -115,6 +117,10 @@ fn create_box(pos: [i32; 3], direction: Direction, has_map: bool) -> Aabb {
 
 pub fn bounding_box(frame: &FrameState) -> Aabb {
     create_box(frame.hanging.pos, frame.hanging.direction, frame.has_map())
+}
+
+pub(super) fn pop_area(entity: &Entity) -> Aabb {
+    pop_box(frame(entity))
 }
 
 fn pop_box(frame: &FrameState) -> Aabb {
@@ -148,7 +154,7 @@ pub fn survives(entity: &Entity, world: &World, level: usize, store: &Entities) 
         return true;
     }
     let pop = pop_box(frame);
-    if collides(world, level, entity.body.position, pop) {
+    if collides(world, level, pop) {
         return false;
     }
     let direction = frame.hanging.direction;
@@ -190,7 +196,12 @@ fn drop_contents(entity: &mut Entity, cause: Cause, with_frame: bool, entity_dro
         effects.extend(remove_framed_map(entity, &stack));
         return effects;
     }
-    let at = drop_position(entity, frame(entity).hanging.direction);
+    let direction = frame(entity).hanging.direction;
+    let mut at = drop_position(entity, direction);
+    // ItemFrame.dropItem (26.4): a frame facing down drops a quarter block lower.
+    if direction == Direction::Down {
+        at[1] += f64::from(DOWN_DROP_OFFSET);
+    }
     if with_frame {
         effects.push(Effect::DropAt(frame_item(entity), at));
     }

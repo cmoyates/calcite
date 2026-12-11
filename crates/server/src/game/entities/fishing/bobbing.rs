@@ -32,7 +32,6 @@ const HOOKED_HEIGHT: f64 = 0.8;
 const BORDER_BOUNCE: f64 = 0.2;
 const FISHING_ROD: &str = "minecraft:fishing_rod";
 const LILY_PAD: &str = "minecraft:lily_pad";
-const WATER: &str = "minecraft:water";
 const NEUTRAL: i32 = 6;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -74,10 +73,7 @@ fn stops_fishing(entity: &Entity, owner: Option<&PlayerMark>) -> bool {
 pub fn tick(entity: &mut Entity, store: &Entities, (world, level): (&World, usize), marks: &[PlayerMark]) -> Vec<Effect> {
     let mut effects = Vec::new();
     let old_position = entity.body.position;
-    let game_time = world.levels[level].game_time();
-    let seed = (entity.uuid as u64 as i64) ^ game_time;
     let owner = marks.iter().find(|mark| mark.entity_id == state_mut(entity).owner_id);
-    state_mut(entity).synchronized.set_seed(seed);
     if !state_mut(entity).has_been_shot {
         let owner = state_mut(entity).owner;
         effects.push(shot(entity, Some(owner)));
@@ -211,9 +207,12 @@ fn bob(entity: &mut Entity, level: &crate::world::Level, block: [i32; 3], liquid
         hook.open_water = hook.open_water && hook.out_of_water_time < MAX_OUT_OF_WATER && open_water(level, block);
     }
     if in_water {
+        let seed = (entity.uuid as u64 as i64) ^ level.game_time();
         let hook = state_mut(entity);
         hook.out_of_water_time = (hook.out_of_water_time - 1).max(0);
         if hook.biting {
+            // FishingHook.tick (26.4): reseeded (uuid LSB ^ game time) only right before the pull.
+            hook.synchronized.set_seed(seed);
             let pull = f64::from(hook.synchronized.next_float()) * f64::from(hook.synchronized.next_float());
             entity.body.delta[1] += BITE_PULL * pull;
         }
@@ -261,8 +260,10 @@ pub(super) fn sees_sky(level: &crate::world::Level, pos: [i32; 3]) -> bool {
     level.can_see_sky(pos)
 }
 
-pub(super) fn is_water(state: BlockState) -> bool {
-    state.block().name() == WATER
+/// FishingHook (26.4): `getFluidState(pos).is(Fluids.WATER)`: source water, waterlogged blocks included.
+pub(super) fn is_water_source(state: BlockState) -> bool {
+    let fluid = state.fluid_state();
+    fluid.kind().is_water() && fluid.is_source()
 }
 
 

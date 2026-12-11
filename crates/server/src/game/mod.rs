@@ -122,6 +122,7 @@ mod ghast_riders;
 mod overload;
 mod packs;
 mod play;
+pub(crate) use play::dispense_transform;
 pub(crate) mod raids;
 pub mod portal_process;
 mod player_files;
@@ -288,7 +289,6 @@ pub struct Game {
     reentrant: commands::Reentrant,
     custom_spawners: spawning::CustomSpawners,
     game_tests: gametest::GameTests,
-    brush_dispenser_failed: bool,
     usage: Option<crate::usage_stats::UsageStats>,
 }
 
@@ -359,7 +359,6 @@ impl Game {
             reentrant: Vec::new(),
             custom_spawners: spawning::CustomSpawners::new(),
             game_tests: gametest::GameTests::default(),
-            brush_dispenser_failed: false,
             usage: crate::usage_stats::UsageStats::start(),
         };
         game.shared.world.rules.set_features(&game.packs.features.names());

@@ -9,7 +9,7 @@ use crate::game::entities::HeldStep;
 use crate::game::entities::entity::Entity;
 use crate::game::entities::tick::Effect;
 use crate::game::play::item_use::use_duration;
-use crate::game::play::{DamageSource, HeldSound, Rebound, ShieldSound, angle_to, held_sound, rebound, shove_from};
+use crate::game::play::{DamageSource, HeldSound, Rebound, ShieldSound, angle_to, held_sound, knocks_back_without_damage, rebound, shove_from};
 
 const BLOCK_VOLUME: f32 = 1.0;
 
@@ -24,16 +24,18 @@ fn blocking_with(entity: &Entity) -> Option<ItemStack> {
     (use_duration(&use_of.item) - use_of.remaining >= blocking.block_delay_ticks()).then(|| use_of.item.clone())
 }
 
+/// LivingEntity.applyItemBlocking (26.4), as for players.
 pub(super) fn apply_item_blocking(entity: &mut Entity, source: &DamageSource, damage: f32, place: &Place, effects: &mut Vec<Effect>) -> Option<Blocked> {
-    if damage <= 0.0 {
-        return None;
-    }
     let stack = blocking_with(entity)?;
     let blocking = stack.attack_blocking()?;
     if blocking.bypassed_by(source.kind as u32) || source.direct.as_ref().is_some_and(|direct| direct.pierces) {
         return None;
     }
     let angle = angle_to(source.source_position(), entity.body.position, entity.body.head);
+    if damage <= 0.0 {
+        let blocks = knocks_back_without_damage(source) && blocking.blocked_damage(source.kind as u32, 1.0, angle) > 0.0;
+        return blocks.then(|| Blocked { amount: 0.0, sound: blocking.block_sound.map(held_sound) });
+    }
     let amount = blocking.blocked_damage(source.kind as u32, damage, angle);
     match rebound(source, damage, amount) {
         Some(Rebound::Ravager(ravager)) => effects.push(Effect::BlockedRavager(ravager)),
@@ -44,7 +46,7 @@ pub(super) fn apply_item_blocking(entity: &mut Entity, source: &DamageSource, da
         }
         None => {}
     }
-    Some(Blocked { amount, sound: blocking.block_sound.map(held_sound) })
+    (amount > 0.0).then(|| Blocked { amount, sound: blocking.block_sound.map(held_sound) })
 }
 
 fn thrown_by(entity: &mut Entity, power: f64, from: [f64; 3], place: &Place) {

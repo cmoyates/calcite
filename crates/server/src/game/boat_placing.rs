@@ -1,4 +1,4 @@
-use calcite_data::{ItemUseRule, entity_type_id, item_interaction};
+use calcite_data::{ItemUseRule, item_interaction};
 use calcite_items::ItemStack;
 use calcite_java::mth::wrap_degrees;
 use calcite_protocol::play::UseItemRequest;
@@ -9,7 +9,6 @@ use super::entities::pushing::pushable;
 use super::entities::{Entity, collidable, create_entity, pickable};
 use super::play::EntityRoom;
 use super::play::body::view_vector;
-use super::play::breaking::item_name;
 use crate::messages::ConnectionId;
 use crate::world::dispensing::Source;
 
@@ -58,8 +57,11 @@ impl Game {
         if item_interaction(stack.item).use_rule != ItemUseRule::Boat {
             return false;
         }
-        let Some(kind) = entity_type_id(item_name(stack.item)) else {
-            return false;
+        // PlaceBoatDispenseBehavior (26.4): the type comes from the stack's entity_data.
+        // No type fails through to drop_item.
+        let Some(kind) = crate::game::spawn_eggs::egg_type(stack) else {
+            self.shared.world.levels[level].dispense_boat_fallback(source, stack.clone());
+            return true;
         };
         let world = &self.shared.world.levels[level];
         let front = source.target();
@@ -72,8 +74,9 @@ impl Game {
             self.shared.world.levels[level].dispense_boat_fallback(source, stack.clone());
             return true;
         };
-        let Some(mut boat) = create_entity(kind, self.shared.next_entity_id()) else {
-            return false;
+        let Some(mut boat) = create_entity(kind, self.shared.next_entity_id()).filter(|boat| matches!(boat.behavior, crate::game::entities::Behavior::Boat(_))) else {
+            self.shared.world.levels[level].dispense_boat_fallback(source, stack.clone());
+            return true;
         };
         let step = source.facing.offset().map(f64::from);
         let outside = DISPENSER_LIP + f64::from(boat.definition().width) / 2.0;

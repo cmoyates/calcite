@@ -28,7 +28,7 @@ const PLAYER_TYPE: &str = "minecraft:player";
 const ITEMS: &str = "minecraft:item";
 const ENTITY_TYPES: &str = "minecraft:entity_type";
 const FREEZE_IMMUNE_WEARABLES: &str = "minecraft:freeze_immune_wearables";
-const FREEZE_IMMUNE_TYPES: &str = "minecraft:freeze_immune_entity_types";
+const FREEZE_IMMUNE_TYPES: &str = "minecraft:immune_to_freezing";
 const LEATHER_BOOTS: &str = "minecraft:leather_boots";
 const FIRE_IMMUNE_TICKS: i32 = 20;
 const FREEZE_PERIOD: u32 = 40;
@@ -144,7 +144,8 @@ impl PlayListener {
         let immune = ARMOR.iter().any(|slot| {
             self.inventory.item_by_slot(*slot).is_some_and(|stack| wearables.is_some_and(|items| items.contains(&stack.item)))
         });
-        !immune && !tags.get(ENTITY_TYPES, FREEZE_IMMUNE_TYPES).is_some_and(|types| types.contains(&(*PLAYER as u32)))
+        // Entity.canFreeze (26.4): a burning entity doesn't freeze.
+        !immune && !tags.get(ENTITY_TYPES, FREEZE_IMMUNE_TYPES).is_some_and(|types| types.contains(&(*PLAYER as u32))) && self.timers.fire <= 0
     }
 
     pub(in crate::game) fn collision_context(&self) -> CollisionContext {
@@ -258,6 +259,10 @@ impl Insider for PlayerInsider<'_, '_, '_> {
 
     fn silent(&self) -> bool {
         self.player.entity_data.silent()
+    }
+
+    fn extinguish_sound_cooldown(&mut self) -> &mut i32 {
+        &mut self.player.timers.extinguish_sound_cooldown
     }
 
     fn fall_distance_multiplier(&self) -> f32 {

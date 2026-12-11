@@ -59,7 +59,7 @@ fn provider_of(data: &'static TransformData) -> Option<&'static ProviderDef> {
     *known.entry(std::ptr::from_ref(data) as usize).or_insert_with(|| decoded(data.block_state_provider).map(|decoded| &*Box::leak(Box::new(decoded))))
 }
 
-fn optional_state(data: &'static TransformData, level: &mut Level, pos: Pos, obstacles: &[Aabb]) -> Option<BlockState> {
+pub(crate) fn optional_state(data: &'static TransformData, level: &mut Level, pos: Pos, obstacles: &[Aabb]) -> Option<BlockState> {
     let provider = provider_of(data)?;
     let mut random = level.random.clone();
     let state = provider.optional_state(&Obstructed { level, obstacles }, &mut random, pos);
@@ -67,7 +67,7 @@ fn optional_state(data: &'static TransformData, level: &mut Level, pos: Pos, obs
     state
 }
 
-fn particle_event(particle: TransformParticle) -> Option<i32> {
+pub(crate) fn particle_event(particle: TransformParticle) -> Option<i32> {
     match particle {
         TransformParticle::None => None,
         TransformParticle::Scrape => Some(SCRAPE_EVENT),
@@ -163,4 +163,46 @@ impl PlayListener {
         }
         Used::Pass
     }
+}
+
+/// TransformBlockDispenseBehavior (26.4): BlockTransformer.transformBlock with no player, at the dispenser's target.
+/// Returns whether a transform applied; the caller fails through (drop_item) otherwise.
+pub(crate) fn dispense_transform(level: &mut Level, transformer: u32, pos: Pos, face: Direction, stack: &mut ItemStack) -> bool {
+    for data in block_transformer(transformer) {
+        if data.disallowed_faces.contains(&face) {
+            continue;
+        }
+        let Some(state) = optional_state(data, level, pos, &[]) else {
+            continue;
+        };
+        let updated = if data.update_from_neighbors { level.update_from_neighbour_shapes_ticking(state, pos) } else { state };
+        let old = level.block(pos);
+        if data.loot.is_some() {
+            log::warn("A dispensed block transform's interact loot is not dropped yet");
+        }
+        if stack.is_stackable() {
+            stack.consume(i32::from(data.consume_on_use), false);
+        } else {
+            let tool = stack.clone();
+            stack.hurt_and_break_unowned(data.item_damage_per_use, &mut crate::game::enchanted_conditions::tool_checks(level, &tool));
+        }
+        level.set_block(pos, updated, UPDATE_ALL_IMMEDIATE);
+        if let Some(sound) = data.sound {
+            level.play_sound(sound, pos, 1.0, 1.0);
+        }
+        let particle = particle_event(data.particle);
+        if let Some(kind) = particle {
+            level.level_event(kind, pos, 0);
+        }
+        level.block_game_event(BLOCK_CHANGE, pos, Context::of(None, Some(updated)));
+        if let Some(partner) = chest_partner(old, pos).filter(|_| data.copper_chest) {
+            let changed = level.block(partner);
+            level.block_game_event(BLOCK_CHANGE, partner, Context::of(None, Some(changed)));
+            if let Some(kind) = particle {
+                level.level_event(kind, partner, 0);
+            }
+        }
+        return true;
+    }
+    false
 }
