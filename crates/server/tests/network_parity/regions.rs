@@ -264,6 +264,15 @@ fn normalized(read: Result<Option<Compound>, String>) -> Result<Option<Compound>
                     chunk.insert(key.to_owned(), Tag::Long(0));
                 }
             }
+            // A pending fluid tick saves its remaining delay, and vanilla's first save of a freshly loaded chunk waits
+            // for a tick with spare wall-clock time (haveTime), so the delay differs between vanilla runs.
+            if let Some(Tag::List(ticks)) = chunk.get_mut("fluid_ticks") {
+                for tick in ticks.iter_mut() {
+                    if let Tag::Compound(tick) = tick {
+                        tick.insert("t".to_owned(), Tag::Int(0));
+                    }
+                }
+            }
             let below_world = chunk.int("yPos").map(|y| y - 1);
             if let Some(Tag::List(sections)) = chunk.get_mut("sections") {
                 sections.retain(|section| !is_dark_layer_below_world(section, below_world));
