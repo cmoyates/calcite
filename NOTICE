@@ -8,9 +8,16 @@ It includes code and data from the projects below, under their own licenses.
 fdlibm
 https://www.netlib.org/fdlibm/
 
-Used in crates/math/src/fdlibm.rs (atan2 and log1p, from fdlibm 5.3).
+Derived from fdlibm 5.3:
+- crates/math/src/fdlibm.rs, all of it: atan, atan2, cbrt, cosh, exp, expm1, hypot, log, log10, log1p, pow,
+  scalbn, sinh and tanh (from e_atan2.c, s_atan.c, s_cbrt.c, e_cosh.c, e_exp.c, s_expm1.c, e_hypot.c, e_log.c,
+  e_log10.c, s_log1p.c, e_pow.c, s_scalbn.c, e_sinh.c and s_tanh.c), with NaN results adjusted to the JVM's;
+- crates/math/src/jvm_aarch64_trig.rs, all of it: sin and cos (from k_sin.c, k_cos.c, e_rem_pio2.c,
+  k_rem_pio2.c, s_sin.c and s_cos.c), modified to reproduce the JVM's measured aarch64 results (fused
+  multiply-adds and other evaluation differences described in that file).
 
 Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved.
+Copyright (C) 2004 by Sun Microsystems, Inc. All rights reserved. (e_exp.c)
 
 Developed at SunPro, a Sun Microsystems, Inc. business.
 Permission to use, copy, modify, and distribute this
