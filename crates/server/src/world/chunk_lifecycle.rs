@@ -127,6 +127,19 @@ impl World {
         self.io.save_entities(level, pos, tag);
     }
 
+    /// ServerChunkCache.MainThreadExecutor.pollTask between ticks: runDistanceManagerUpdates hands player moves
+    /// made by tasks (a command teleporting a player) to the trackers and the ticket throttler at once.
+    pub fn stage_unstaged_player_tickets(&mut self) -> bool {
+        let mut staged = false;
+        for level in &mut self.levels {
+            if level.chunk_map.has_unstaged_player_tickets() {
+                level.chunk_map.stage_player_tickets();
+                staged = true;
+            }
+        }
+        staged
+    }
+
     pub fn release_player_tickets(&mut self) {
         for level in &mut self.levels {
             level.chunk_map.release_player_tickets();

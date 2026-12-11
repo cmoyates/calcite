@@ -79,7 +79,7 @@ impl Game {
 
     fn poll_task(&mut self, wait: &mut Wait) -> bool {
         self.receive_events();
-        let ran = self.run_server_task(wait) || ((wait.sprinting || wait.have_time()) && (self.release_tickets_once(wait) || self.poll_chunk_report() || self.poll_chunk_task() || self.poll_light()));
+        let ran = self.run_server_task(wait) || ((wait.sprinting || wait.have_time()) && (self.release_tickets_once(wait) || self.stage_task_tickets() || self.poll_chunk_report() || self.poll_chunk_task() || self.poll_light()));
         wait.may_have_delayed = ran;
         ran
     }
@@ -89,6 +89,14 @@ impl Game {
             return false;
         }
         wait.tickets_released = true;
+        self.release_staged_tickets();
+        true
+    }
+
+    fn stage_task_tickets(&mut self) -> bool {
+        if !self.shared.world.stage_unstaged_player_tickets() {
+            return false;
+        }
         self.release_staged_tickets();
         true
     }

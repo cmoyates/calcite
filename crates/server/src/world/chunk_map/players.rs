@@ -97,6 +97,10 @@ impl PlayerTickets {
         i32::from(tracked_level(&self.flushed, pos)) <= self.view_distance
     }
 
+    pub fn has_touched(&self) -> bool {
+        !self.touched.is_empty()
+    }
+
     pub fn flush(&mut self) -> Vec<Throttled> {
         if self.touched.is_empty() {
             return Vec::new();

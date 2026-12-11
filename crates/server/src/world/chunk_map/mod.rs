@@ -187,6 +187,11 @@ impl ChunkMap {
         }
     }
 
+    /// Player moves since the last DistanceManager.runAllUpdates are still waiting to reach the trackers.
+    pub fn has_unstaged_player_tickets(&self) -> bool {
+        !self.staged_simulation.is_empty() || self.players.has_touched()
+    }
+
     pub fn stage_player_tickets(&mut self) {
         let simulation = std::mem::take(&mut self.staged_simulation);
         self.apply_now(simulation);
