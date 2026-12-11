@@ -1,4 +1,5 @@
 use std::borrow::Cow;
+use std::cell::Cell;
 
 use calcite_java::{double_to_string, float_to_string};
 use calcite_protocol::play::{InteractRequest, Serverbound, UseItemRequest};
@@ -11,9 +12,21 @@ const HANDS: [&str; 2] = ["MAIN_HAND", "OFF_HAND"];
 const HIT_RESULT: &str = "net.minecraft.world.phys.BlockHitResult@0";
 pub const ACTION_PACKET: &str = "net.minecraft.network.protocol.game.ServerboundPlayerActionPacket@0";
 
+thread_local! {
+    /// Set when a packet's handling threw in vanilla; the connection is then dropped.
+    static PACKET_FAILED: Cell<bool> = const { Cell::new(false) };
+}
+
+/// ServerCommonPacketListenerImpl.onPacketError (26.4): logs the error, then disconnects with disconnect.packetError.
 pub fn suppress_error(packet: &str, exception: &str) {
     log::error(&format!("Failed to handle packet {packet}, suppressing error
 {exception}"));
+    PACKET_FAILED.set(true);
+}
+
+/// Whether a packet failed since the last call.
+pub fn take_packet_failure() -> bool {
+    PACKET_FAILED.replace(false)
 }
 
 pub fn hand_name(hand: i32) -> &'static str {

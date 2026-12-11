@@ -14,6 +14,8 @@ use crate::code_of_conduct;
 use crate::log;
 use crate::messages::{Profile, internal_exception};
 
+const CODE_OF_CONDUCT_PACKET: &str = "ServerboundAcceptCodeOfConductPacket[]";
+
 const DECLINED: i32 = 1;
 const ACCEPTED: i32 = 3;
 const DOWNLOADED: i32 = 4;
@@ -135,8 +137,9 @@ impl ConfigurationListener {
             }
             Serverbound::ClientInformation(information) => self.information = information,
             Serverbound::AcceptCodeOfConduct => {
-                if let Err(message) = self.finish_task(Task::CodeOfConduct) {
-                    return Reply::Disconnect(internal_exception(&message));
+                // 26.4 handles it on the server thread: a mistimed accept is a packet error.
+                if let Err(reply) = self.finish_on_main_thread(Task::CodeOfConduct, CODE_OF_CONDUCT_PACKET) {
+                    return reply;
                 }
                 self.start_current(now, commands, shared);
             }
@@ -149,18 +152,24 @@ impl ConfigurationListener {
                     Ok(packet) => send(commands, packet),
                     Err(error) => return Reply::Disconnect(internal_exception(&format!("{error:?}"))),
                 }
-                if self.finish_on_main_thread(Task::SynchronizeRegistries, "select_known_packs") {
-                    self.start_current(now, commands, shared);
+                if let Err(reply) = self.finish_on_main_thread(Task::SynchronizeRegistries, "serverbound/minecraft:select_known_packs") {
+                    return reply;
                 }
+                self.start_current(now, commands, shared);
             }
             Serverbound::FinishConfiguration => {
-                if self.finish_on_main_thread(Task::JoinWorld, "finish_configuration") {
-                    return self.join();
+                if let Err(reply) = self.finish_on_main_thread(Task::JoinWorld, "serverbound/minecraft:finish_configuration") {
+                    return reply;
                 }
+                return self.join();
             }
             Serverbound::ResourcePack { id, action } => {
                 let rejected = rejected_pack(&self.profile.name, id, action, shared);
-                if action != ACCEPTED && action != DOWNLOADED && self.finish_on_main_thread(Task::ResourcePack, "resource_pack") {
+                if action != ACCEPTED && action != DOWNLOADED {
+                    // A declined required pack disconnects first; the task error's disconnect then changes nothing.
+                    if let Err(reply) = self.finish_on_main_thread(Task::ResourcePack, "serverbound/minecraft:resource_pack") {
+                        return rejected.map_or(reply, Reply::Disconnect);
+                    }
                     self.start_current(now, commands, shared);
                 }
                 if let Some(reason) = rejected {
@@ -223,16 +232,12 @@ impl ConfigurationListener {
         }
     }
 
-    fn finish_on_main_thread(&mut self, task: Task, packet: &str) -> bool {
-        match self.finish_task(task) {
-            Ok(()) => true,
-            Err(message) => {
-                log::error(&format!(
-                    "Failed to handle packet serverbound/minecraft:{packet}, suppressing error\n{message}"
-                ));
-                false
-            }
-        }
+    /// ServerCommonPacketListenerImpl.onPacketError (26.4): a failed task finish logs and disconnects.
+    fn finish_on_main_thread(&mut self, task: Task, packet: &str) -> Result<(), Reply> {
+        self.finish_task(task).map_err(|message| {
+            log::error(&format!("Failed to handle packet {packet}, suppressing error\n{message}"));
+            Reply::Disconnect(translatable(super::events::PACKET_ERROR))
+        })
     }
 
     fn finish_task(&mut self, requested: Task) -> Result<(), String> {

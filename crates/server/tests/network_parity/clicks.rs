@@ -276,9 +276,29 @@ fn clicking(session: &mut Session) {
     run(session, &["clear @s dirt 2", "clear @s dirt 0"]);
     clicks(session, &[click("dirt into third slot", 3, 1, Pickup, &[(3, "dirt 1")], "dirt 3")]);
     clicks(session, &[click("put the dirt back", 3, 0, Pickup, &[(3, "dirt 4")], "")]);
+    // 26.4: the out-of-bounds swap is a packet error and drops the connection, so it ends the scene.
     clicks(session, &[click("swap with a negative slot", -5, 0, Swap, &[], "")]);
+    await_packet_error_kick(session);
+}
+
+/// The packet-error disconnect ("disconnect.packetError" translatable).
+const PACKET_ERROR_KICK: &str = "210a0800097472616e736c6174650016646973636f6e6e6563742e7061636b65744572726f72";
+
+/// Waits for the kick a packet error ends the connection with: it can land after the click's step window.
+fn await_packet_error_kick(session: &mut Session) {
+    session.awaiting("is kicked for the packet error", &[], |entry| entry.starts_with(PACKET_ERROR_KICK), STEP);
+}
+
+fn clicking_again(session: &mut Session) {
+    session.transcript.confirm_teleports = true;
     run(session, &["item replace entity @s hotbar.8 with apple 3"]);
+    // The drag over a negative slot indexes the slot list too: a packet error that ends this scene as well.
     clicks(session, DRAGGED_PAST_THE_START);
+    await_packet_error_kick(session);
+}
+
+fn clicking_after_drag(session: &mut Session) {
+    session.transcript.confirm_teleports = true;
     run(session, &["item replace entity @s hotbar.7 with bread 2"]);
     clicks(session, DRAG_ENDED);
     session.step("close inventory", &[play::container_close(INVENTORY)], STEP);
@@ -288,5 +308,5 @@ fn clicking(session: &mut Session) {
 }
 
 pub fn compare(vanilla: SocketAddr, ours: SocketAddr) -> Vec<String> {
-    compare_scenarios((vanilla, None), (ours, None), "inventory clicks", &[(OPERATOR, clicking)])
+    compare_scenarios((vanilla, None), (ours, None), "inventory clicks", &[(OPERATOR, clicking), (OPERATOR, clicking_again), (OPERATOR, clicking_after_drag)])
 }

@@ -8,7 +8,6 @@ use crate::world::portal_kind::{END, OVERWORLD};
 
 const WEST: f32 = 90.0;
 const PLAYER_DROP: f64 = 1.0;
-const ADVENTURE: u8 = 2;
 
 impl Game {
     pub(super) fn end_portal_destination(&mut self, id: ConnectionId) -> Option<PortalTravel> {
@@ -40,8 +39,8 @@ impl Game {
         let player = self.player(id)?;
         let size = player.standing_size(&self.shared);
         let config = player.respawn_config();
-        let adventure = self.shared.settings.default_game_mode == ADVENTURE;
-        let destination = find_destination(&mut self.shared.world, config.as_ref(), size, adventure, false);
+        let rule = crate::world::spawn::SpawnRule::for_default_mode(self.shared.settings.default_game_mode);
+        let destination = find_destination(&mut self.shared.world, config.as_ref(), size, rule, false);
         let rebirth = destination.rebirth;
         let transition = Transition {
             level: rebirth.level,

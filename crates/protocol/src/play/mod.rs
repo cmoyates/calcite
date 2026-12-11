@@ -463,7 +463,9 @@ pub fn add_transient_block(position: i64, state: i32) -> Vec<u8> {
 }
 
 pub fn transfer(host: &str, port: i32) -> Result<Vec<u8>, EncodeError> {
-    Ok(PacketWriter::new(clientbound::TRANSFER).utf(host, MAX_STRING)?.varint(port).finish())
+    // 26.4 adds a properties map; TransferCommand always sends it empty.
+    const NO_PROPERTIES: i32 = 0;
+    Ok(PacketWriter::new(clientbound::TRANSFER).utf(host, MAX_STRING)?.varint(port).varint(NO_PROPERTIES).finish())
 }
 
 pub fn player_loaded() -> Vec<u8> {

@@ -28,20 +28,34 @@ const DUG: &[&str] = &["execute if block 2 -60 0 dirt"];
 const CLEARED: &[&str] = &["setblock 1 -60 0 air", "clear @s", "gamemode survival"];
 
 pub fn compare(vanilla: SocketAddr, ours: SocketAddr) -> Vec<String> {
-    compare_scenarios((vanilla, None), (ours, None), GROUP, &[(OPERATOR, refused)])
+    // 26.4 drops the connection when a sequence is negative (a packet error), so each refusal ends its scene.
+    let scenes: &[(&str, fn(&mut Session))] = &[(OPERATOR, placed), (OPERATOR, thrown), (OPERATOR, dug), (OPERATOR, placed_with_sequence)];
+    compare_scenarios((vanilla, None), (ours, None), GROUP, scenes)
 }
 
-fn refused(session: &mut Session) {
+fn broken() -> Sequence {
+    Sequence::starting_at(-3)
+}
+
+fn placed(session: &mut Session) {
     session.transcript.confirm_teleports = true;
     commands::run(session, SCENE);
-    let broken = Sequence::starting_at(-3);
-    session.step("places a block with a negative sequence", &[broken.place_on_top(GROUND)], SETTLE);
+    session.step("places a block with a negative sequence", &[broken().place_on_top(GROUND)], SETTLE);
+}
+
+fn thrown(session: &mut Session) {
     commands::run(session, PLACED);
     commands::run(session, SNOWBALL);
-    session.step("throws a snowball with a negative sequence", &[broken.use_item(MAIN_HAND, AHEAD)], SETTLE);
+    session.step("throws a snowball with a negative sequence", &[broken().use_item(MAIN_HAND, AHEAD)], SETTLE);
+}
+
+fn dug(session: &mut Session) {
     commands::run(session, THROWN);
     commands::run(session, CREATIVE);
-    session.step("breaks a block with a negative sequence", &[broken.start(DIRT)], SETTLE);
+    session.step("breaks a block with a negative sequence", &[broken().start(DIRT)], SETTLE);
+}
+
+fn placed_with_sequence(session: &mut Session) {
     commands::run(session, DUG);
     let hand = Sequence::default();
     session.step("places a block with a sequence", &[hand.place_on_top(GROUND)], SETTLE);

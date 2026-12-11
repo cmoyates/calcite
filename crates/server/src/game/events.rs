@@ -5,7 +5,10 @@ use calcite_protocol::play::Serverbound;
 use super::configuration::{ConfigurationListener, Reply};
 use super::login::LoginListener;
 use super::play::{self, Handled, StoreFacts, packet_report};
-use super::{Game, Listener, Peer};
+use super::{Game, Listener, Peer, translatable};
+
+/// Connection.PACKET_HANDLER_ERROR_DISCONNECT_REASON (26.4).
+pub(super) const PACKET_ERROR: &str = "disconnect.packetError";
 use crate::game::commands::CommandSource;
 use crate::messages::Event;
 use crate::uncaught::suppressing;
@@ -151,6 +154,7 @@ impl Game {
                     to_others: &mut others,
                 };
                 let name = packet_report::describe(&packet);
+                packet_report::take_packet_failure();
                 let handled = suppressing(|| player.handle(packet, now, &peer.commands, &mut self.shared, &mut followups, (&mut scores, &obstacles)));
                 let handled = handled.unwrap_or_else(|Escaped(exception)| {
                     packet_report::suppress_error(&name, &exception);
@@ -175,7 +179,9 @@ impl Game {
                         break;
                     }
                 }
-                if let Handled::Kicked(reason) = handled {
+                if packet_report::take_packet_failure() {
+                    self.disconnect(id, translatable(PACKET_ERROR));
+                } else if let Handled::Kicked(reason) = handled {
                     self.disconnect(id, reason);
                 }
             }

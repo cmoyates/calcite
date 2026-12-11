@@ -15,9 +15,11 @@ enum Step {
     Creative(&'static str, i16, &'static str),
     Place(&'static str, &'static str, bool),
     PlaceRaw(&'static str, i32, i32),
+    /// 26.4 drops the connection on a packet error: the scene ends here and the next one rejoins.
+    Rejoin,
 }
 
-use Step::{Click, Command, Creative, Place, PlaceRaw};
+use Step::{Click, Command, Creative, Place, PlaceRaw, Rejoin};
 
 const SETUP: &[&str] = &[
     "clear",
@@ -172,7 +174,9 @@ const PLACING: &[Step] = &[
     Click("take placed result", 0, 0, QuickMove),
     Command("item replace entity @s inventory.5 with oak_log 2"),
     Place("place a smelting recipe", "minecraft:charcoal", false),
+    Rejoin,
     Place("place a smelting recipe without its input", "minecraft:cooked_beef", false),
+    Rejoin,
     Command("item replace entity @s inventory.6 with oak_planks 16"),
     Place("place a 3x3 recipe", "minecraft:chest", false),
 ];
@@ -186,16 +190,41 @@ fn display(name: &str) -> i32 {
 fn crafting(session: &mut Session) {
     session.transcript.confirm_teleports = true;
     run(session, SETUP);
-    for step in STEPS.iter().chain(PLACING) {
+    crafting_part(session, 0);
+}
+
+fn crafting_after_smelting(session: &mut Session) {
+    session.transcript.confirm_teleports = true;
+    crafting_part(session, 1);
+}
+
+fn crafting_after_raw_smelting(session: &mut Session) {
+    session.transcript.confirm_teleports = true;
+    crafting_part(session, 2);
+    session.step("close with grid", &[calcite_protocol::play::container_close(0)], super::waits::STEP);
+}
+
+/// Runs the steps between the part-th and the next Rejoin.
+fn crafting_part(session: &mut Session, part: usize) {
+    let steps = STEPS.iter().chain(PLACING);
+    let mut parts = 0;
+    for step in steps {
+        if matches!(step, Rejoin) {
+            parts += 1;
+            continue;
+        }
+        if parts != part {
+            continue;
+        }
         match step {
             Click(label, slot, button, input) => clicks(session, &[click(label, *slot, *button, *input, &[], "")]),
             Command(command) => run(session, &[command]),
             Creative(label, slot, item) => creative_slot(session, label, *slot, item),
             Place(label, recipe, all) => place(session, label, display(recipe), 0, *all),
             PlaceRaw(label, display, container) => place(session, label, *display, *container, false),
+            Rejoin => {}
         }
     }
-    session.step("close with grid", &[calcite_protocol::play::container_close(0)], super::waits::STEP);
 }
 
 fn place(session: &mut Session, label: &str, display: i32, container: i32, all: bool) {
@@ -203,5 +232,5 @@ fn place(session: &mut Session, label: &str, display: i32, container: i32, all: 
 }
 
 pub fn compare(vanilla: SocketAddr, ours: SocketAddr) -> Vec<String> {
-    compare_scenarios((vanilla, None), (ours, None), "inventory crafting", &[(OPERATOR, crafting)])
+    compare_scenarios((vanilla, None), (ours, None), "inventory crafting", &[(OPERATOR, crafting), (OPERATOR, crafting_after_smelting), (OPERATOR, crafting_after_raw_smelting)])
 }

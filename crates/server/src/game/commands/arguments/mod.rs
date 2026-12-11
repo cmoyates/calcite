@@ -203,8 +203,9 @@ impl Parser {
             "minecraft:game_profile" => Parser::GameProfile,
             "minecraft:message" => Parser::Message,
             "minecraft:gamemode" => Parser::GameMode,
+            // 26.4 TimeArgument bounds: no min (unboundedTime, as in time add) means Integer.MIN_VALUE.
             "minecraft:time" => Parser::Time {
-                min: bound(node, "min", 0)?,
+                min: bound(node, "min", i32::MIN)?,
             },
             "minecraft:resource_location" => Parser::Identifier,
             "minecraft:int_range" => Parser::IntRange,

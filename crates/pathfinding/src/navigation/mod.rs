@@ -297,6 +297,12 @@ impl PathNavigation {
         self.max_distance_to_waypoint
     }
 
+    /// PathNavigation.getStuckCountdown (26.4): ticks left until the next stuck check, for the path debug value.
+    pub fn stuck_countdown(&self) -> i32 {
+        const STUCK_CHECK_INTERVAL: i32 = 100;
+        (STUCK_CHECK_INTERVAL - (self.tick - self.last_stuck_check)).max(0)
+    }
+
     pub fn set_can_float(&mut self, value: bool) {
         if !matches!(self.kind.base(), NavigationKind::WaterBound { .. } | NavigationKind::Amphibious) {
             self.evaluator_mut().set_can_float(value);

@@ -42,11 +42,10 @@ impl Game {
             return;
         };
         let Some(pool) = find(&start.pool).filter(|pool| pool_names().contains(pool)) else {
-            crate::log::error(&format!(
-                "Failed to handle packet {GENERATE_PACKET}, suppressing error
-java.lang.IllegalStateException: Missing element ResourceKey[minecraft:worldgen/template_pool / {}]",
-                start.pool
-            ));
+            super::play::packet_report::suppress_error(
+                GENERATE_PACKET,
+                &format!("java.lang.IllegalStateException: Missing element ResourceKey[minecraft:worldgen/template_pool / {}]", start.pool),
+            );
             return;
         };
         if !self.shared.world.levels[level].has_worldgen() {
@@ -60,8 +59,7 @@ java.lang.IllegalStateException: Missing element ResourceKey[minecraft:worldgen/
         self.admit_placed(level, joined);
         self.send_level_events(level);
         if let Ok(Err(thrown)) = placed {
-            crate::log::error(&format!("Failed to handle packet {GENERATE_PACKET}, suppressing error
-{}: {}", thrown.class, thrown.message));
+            super::play::packet_report::suppress_error(GENERATE_PACKET, &format!("{}: {}", thrown.class, thrown.message));
         }
     }
 
