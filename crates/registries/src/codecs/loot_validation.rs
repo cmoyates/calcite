@@ -87,7 +87,8 @@ impl Checker {
     fn uses(&mut self, path: &str, params: &[&str]) {
         let missing: Vec<String> = params.iter().filter(|param| !self.allowed.contains(param)).map(|param| format!("<parameter minecraft:{param}>")).collect();
         if !missing.is_empty() {
-            self.problem(path, format!("Parameters [{}] are not provided in this context", missing.join(", ")));
+            // ParametersNotProvidedProblem is a ProblemReporter.Error: descriptionWithLevel prefixes "[Error] ".
+            self.problem(path, format!("[Error] Parameters [{}] are not provided in this context", missing.join(", ")));
         }
     }
 
@@ -97,15 +98,13 @@ impl Checker {
         }
     }
 
-    fn set(&mut self, path: &str, set: &Value, min: usize, validate: fn(&mut Checker, &str, &Value)) {
+    /// MinBoundsProblem is a Warning in 26.4, and validatorForContext collects only errors: a short list never fails.
+    fn set(&mut self, path: &str, set: &Value, validate: fn(&mut Checker, &str, &Value)) {
         let Value::List(items) = set else {
             return;
         };
         for (index, item) in items.iter().enumerate() {
             self.held(&format!("{path}[{index}]"), item, validate);
-        }
-        if items.len() < min {
-            self.problem(path, format!("List must contain at least {min} element(s)"));
         }
     }
 
@@ -131,7 +130,7 @@ impl Checker {
         let child = |name: &str| format!("{path}.{name}");
         match kind {
             "minecraft:inverted" => self.held(&child("term"), body.at(0), Checker::condition),
-            "minecraft:any_of" | "minecraft:all_of" => self.set(&child("terms"), body.at(0), 0, Checker::condition),
+            "minecraft:any_of" | "minecraft:all_of" => self.set(&child("terms"), body.at(0), Checker::condition),
             "minecraft:entity_scores" => {
                 if let Value::Map(scores) = body.at(0) {
                     for (name, range) in scores {
@@ -169,7 +168,7 @@ impl Checker {
             "minecraft:from_int" | "minecraft:from_float" => self.held(&child("input"), body.at(0), other),
             "minecraft:abs" | "minecraft:ceil" | "minecraft:cos" | "minecraft:floor" | "minecraft:negate" | "minecraft:round" | "minecraft:sin" | "minecraft:sqrt"
             | "minecraft:truncate" => self.held(&child("input"), body.at(0), same),
-            "minecraft:avg" | "minecraft:length" | "minecraft:max" | "minecraft:min" | "minecraft:mul" | "minecraft:add" => self.set(&child("inputs"), body.at(0), 1, same),
+            "minecraft:avg" | "minecraft:length" | "minecraft:max" | "minecraft:min" | "minecraft:mul" | "minecraft:add" => self.set(&child("inputs"), body.at(0), same),
             "minecraft:sub" | "minecraft:mod" | "minecraft:div" | "minecraft:floor_mod" | "minecraft:floor_div" => {
                 self.held(&child("left"), body.at(0), same);
                 self.held(&child("right"), body.at(1), same);

@@ -53,7 +53,10 @@ impl RuleValue {
                 if (min..=max).contains(&value) {
                     Ok(RuleValue::Int(value))
                 } else {
-                    Err(format!("Value {value} outside of range [{min}:{max}]"))
+                    // 26.4 ExtraCodecs.inRange over MinMaxBounds.Bounds.asRange: Guava Range.toString. A rule with only a
+                    // minimum is Range.atLeast (the only rules with a maximum below i32::MAX are Range.closed).
+                    let range = if max == i32::MAX { format!("[{min}..+\u{221e})") } else { format!("[{min}..{max}]") };
+                    Err(format!("Value must be within range {range}: {value}"))
                 }
             }
         }
