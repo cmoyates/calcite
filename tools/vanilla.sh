@@ -48,10 +48,9 @@ case "$(uname -s)" in
   *) jdk_os=linux; jdk_archive=tar.gz; exe=""; separator=":" ;;
 esac
 
-case "$(uname -m)" in
-  arm64 | aarch64) jdk_arch=aarch64 ;;
-  *) jdk_arch=x64 ;;
-esac
+# Always the x64 JDK, even on arm64 hosts (Apple Silicon runs it under Rosetta 2): HotSpot's Math intrinsics differ
+# between CPU architectures, and calcite-math reproduces what vanilla computes on x86-64.
+jdk_arch=x64
 
 native() {
   if [[ $jdk_os == windows ]]; then cygpath -w "$1"; else printf '%s
