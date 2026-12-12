@@ -119,7 +119,7 @@ pub use tags::{LiveTag, NamedTag, RegistryTagSet, TagSet, install_tags, restore_
 pub use timelines::{TimeMarkerData, TimelineData, install_timelines, timelines};
 pub use translations::translation;
 
-#[allow(clippy::all)]
+#[allow(clippy::all, clippy::pedantic, clippy::nursery, clippy::restriction)]
 mod generated {
     use crate::attributes::AttributeDefinition;
     use crate::block_rules::{BlockRules, BounceRule, FallRule, FellFromRule, ShapeRule, StateRules};
