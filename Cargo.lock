@@ -320,6 +320,7 @@ dependencies = [
  "calcite-random",
  "flate2",
  "libdeflater",
+ "rustix 1.1.6",
 ]
 
 [[package]]
@@ -379,6 +380,7 @@ dependencies = [
  "calcite-brigadier",
  "calcite-codec",
  "calcite-java",
+ "calcite-math",
  "calcite-nbt",
  "calcite-parity",
  "calcite-snbt",
