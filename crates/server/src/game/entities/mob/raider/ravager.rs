@@ -90,7 +90,7 @@ pub fn voice(voice: Voice) -> Option<u32> {
 }
 
 pub fn step_sound() -> StepSound {
-    StepSound::Fixed { sound: sound_id("minecraft:entity.ravager.step"), volume: STEP_VOLUME, pitch: 1.0 }
+    StepSound::Fixed { sound: sound_id("minecraft:entity.ravager.step").into(), volume: STEP_VOLUME, pitch: 1.0 }
 }
 
 pub fn register_goals(mob: &mut MobState) {
@@ -148,7 +148,7 @@ pub fn is_ravager(entity: &Entity) -> bool {
 }
 
 fn own_sound(entity: &Entity, name: &str) -> Option<Effect> {
-    (!entity.data.boolean(SILENT)).then(|| Effect::Sound(Footstep { sound: sound_id(name), volume: 1.0, pitch: 1.0, position: entity.body.position }, HOSTILE))
+    (!entity.data.boolean(SILENT)).then(|| Effect::Sound(Footstep { sound: sound_id(name).into(), volume: 1.0, pitch: 1.0, position: entity.body.position }, HOSTILE))
 }
 
 impl MobCtx<'_> {
@@ -159,7 +159,7 @@ impl MobCtx<'_> {
         ravager.attack = ATTACK_TICKS;
         self.effects.push(Effect::EventOf(self.id, ATTACK_EVENT));
         if !self.data.boolean(SILENT) {
-            let step = Footstep { sound: sound_id(ATTACK_SOUND), volume: 1.0, pitch: 1.0, position: self.me.body.position };
+            let step = Footstep { sound: sound_id(ATTACK_SOUND).into(), volume: 1.0, pitch: 1.0, position: self.me.body.position };
             self.effects.push(Effect::Sound(step, HOSTILE));
         }
     }

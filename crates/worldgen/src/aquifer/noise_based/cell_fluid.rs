@@ -1,7 +1,8 @@
 use calcite_data::BlockState;
 
 use crate::context::SamplerContext;
-use crate::mth::{chunk_key, clamp_f64, clamped_map_f64, floor_f32, map_f64, quantize};
+use crate::mth::{chunk_key, clamped_map_f64, floor_f32, map_f64, quantize};
+use calcite_math::java_clamp;
 use crate::random_state::RandomState;
 use crate::volume::Volume;
 
@@ -57,7 +58,7 @@ impl NoiseBasedAquifer {
         *self
             .surface_levels
             .entry(chunk_key(quantized_x, quantized_z))
-            .or_insert_with(|| floor_f32(samplers.sample(function, quantized_x, 0, quantized_z)))
+            .or_insert_with(|| samplers.state.column_level(samplers.ctx, function, [quantized_x, quantized_z]))
     }
 
     pub(super) fn compute_fluid(&mut self, samplers: &mut Samplers, [x, y, z]: [i32; 3]) -> FluidStatus {
@@ -111,7 +112,7 @@ impl NoiseBasedAquifer {
             } else {
                 0.0
             };
-            let noise = clamp_f64(f64::from(samplers.sample(self.functions[FLOODEDNESS], x, y, z)), -1.0, 1.0);
+            let noise = java_clamp(f64::from(samplers.sample(self.functions[FLOODEDNESS], x, y, z)), -1.0, 1.0);
             let fully_threshold = map_f64(factor, 1.0, 0.0, -0.3, 0.8);
             let partially_threshold = map_f64(factor, 1.0, 0.0, -0.8, 0.4);
             (noise - partially_threshold, noise - fully_threshold)

@@ -1,4 +1,5 @@
 use calcite_items::EquipmentSlot;
+use calcite_java::format_fixed;
 
 use super::PlayListener;
 use super::combat::Attackers;
@@ -6,6 +7,8 @@ use super::attributes::Attributes;
 use crate::game::Shared;
 use crate::physics::{Aabb, Dimensions};
 
+const GAME_TYPE_NAMES: [&str; 4] = ["SURVIVAL", "CREATIVE", "ADVENTURE", "SPECTATOR"];
+const PERMISSION_NAMES: [&str; 5] = ["none", "moderator", "gamemaster", "admin", "owner"];
 const INPUT_FORWARD: u8 = 1;
 const INPUT_BACKWARD: u8 = 2;
 const INPUT_LEFT: u8 = 4;
@@ -36,16 +39,33 @@ impl PlayListener {
         self.movement.body.take_unplaced()
     }
 
-    pub fn described(&self, shared: &Shared) -> String {
-        let [x, y, z] = self.position();
+    pub fn debug_info(&self, shared: &Shared) -> String {
+        let [x, y, z] = self.position().map(|axis| format_fixed(axis, 2));
+        let permission = PERMISSION_NAMES[usize::from(shared.players.op_level(self.profile.id).min(4))];
         format!(
-            "ServerPlayer['{}'/{}, l='ServerLevel[{}]', x={x:.2}, y={y:.2}, z={z:.2}]",
+            "ServerPlayer{{name={}, id={}, pos=[{x},{y},{z}], mode={}, permission={permission}, level=ServerLevel[{}], debug={}}}",
+            self.profile.name,
+            self.entity_id,
+            GAME_TYPE_NAMES[usize::from(self.game_mode)],
+            shared.world.data.level_name,
+            self.debug.print()
+        )
+    }
+
+    pub fn described(&self, shared: &Shared) -> String {
+        let [x, y, z] = self.position().map(|axis| format_fixed(axis, 2));
+        format!(
+            "ServerPlayer['{}'/{}, l='ServerLevel[{}]', x={x}, y={y}, z={z}]",
             self.profile.name, self.entity_id, shared.world.data.level_name
         )
     }
 
     pub fn fall_distance(&self) -> f64 {
         self.movement.body.fall_distance
+    }
+
+    pub fn silent(&self) -> bool {
+        self.entity_data.silent()
     }
 
     pub fn flying(&self) -> bool {
@@ -134,6 +154,10 @@ impl PlayListener {
         let axis = |positive: u8, negative: u8| if pressed(positive) == pressed(negative) { 0.0 } else if pressed(positive) { 1.0 } else { -1.0 };
         let input = [axis(INPUT_LEFT, INPUT_RIGHT), 0.0, axis(INPUT_FORWARD, INPUT_BACKWARD)];
         super::body::input_vector(input, 1.0, self.rotation()[0])
+    }
+
+    pub fn drives_forward(&self) -> bool {
+        self.last_input & INPUT_FORWARD != 0 && self.last_input & INPUT_BACKWARD == 0
     }
 
     pub fn is_alive(&self) -> bool {

@@ -1,4 +1,3 @@
-use calcite_data::GameEvent;
 use calcite_data::game_rule_ids::MOB_DROPS;
 use calcite_loot::{LootTable, loot_table};
 use calcite_protocol::play::{self, SimpleParticles};
@@ -7,7 +6,7 @@ use calcite_loot::{EntityFacts, EntityParams, Escaped, LootParams, roll};
 use calcite_random::{LegacyRandom, RandomSource};
 
 use super::mob::{self, DeathLoot};
-use super::{Behavior, ENTITY_DIE};
+use super::Behavior;
 use super::entity::Entity;
 use super::members::Member;
 use crate::game::explosion::Source;
@@ -19,6 +18,9 @@ use crate::game::mounting::Mount;
 use crate::log;
 use crate::world::World;
 
+const THROW_PITCH: f32 = 0.4;
+const THROW_PITCH_SPREAD: f32 = 0.4;
+const THROW_PITCH_BASE: f32 = 0.8;
 
 impl Game {
     pub(in crate::game) fn apply_entity_effects(&mut self, level: usize, id: i32, position: [f64; 3], effects: Vec<Effect>) -> bool {
@@ -37,7 +39,7 @@ impl Game {
                     self.ensure_villager_offers(level, id);
                     self.think_now(level, id, |ctx| ctx.resume_behaviors());
                 }
-                Effect::Reprice(source) => self.reprice_for_trader(level, id, source),
+                Effect::Reprice(reprice) => self.reprice_for_trader(level, id, *reprice),
                 Effect::Witnessed(witnessed) => self.tell_witnesses(level, &witnessed),
                 Effect::CatchUpDemand(missed) => {
                     if let Some(villager) = self.entities[level].get_mut(id).and_then(mob::villager_of_mut) {
@@ -106,7 +108,7 @@ impl Game {
                     self.remove_killed(level, id);
                 }
                 Effect::CubeStrike(cube) => self.cube_strike(level, cube, Member::Entity(id)),
-                Effect::SulfurContact(target) => self.sulfur_contact_member(level, id, target),
+                Effect::SulfurContact(target, hits) => self.sulfur_contact_member(level, id, target, hits),
                 Effect::Eject => self.eject_passengers(level, id),
                 Effect::Loot(mut loot) => {
                     self.complete_own_facts(level, id, &mut loot.this);
@@ -160,6 +162,11 @@ impl Game {
                 Effect::Lay => self.lay(level, id),
                 Effect::Raid(block, age) => self.raid(level, id, block, age),
                 Effect::ToPlayerPassengers(packet) => self.send_to_player_passengers(level, id, &packet),
+                Effect::ToPlayer(connection, packet) => {
+                    if let Some(peer) = self.peers.get(&connection) {
+                        crate::game::send(&peer.commands, packet);
+                    }
+                }
                 Effect::CartCommand(command) => self.run_cart_command(level, id, *command),
                 Effect::Scatter(scatter) => self.teleport_mob_randomly(level, id, &scatter),
                 Effect::Fuel(from) => {
@@ -213,7 +220,8 @@ impl Game {
                         self.anger_nearby_piglins(connection, true);
                     }
                 }
-                Effect::Board(vehicle) => self.mob_start_riding(level, id, vehicle),
+                Effect::Board(vehicle) => self.start_riding_entity(level, id, vehicle),
+                Effect::Carried(rider, at) => self.started_riding(level, rider, id, at),
                 Effect::Outgrew => self.outgrow_boat(level, id),
                 Effect::Alight => {
                     if let Some(vehicle) = self.entities[level].get(id).and_then(|entity| entity.vehicle) {
@@ -246,6 +254,7 @@ impl Game {
                 Effect::Fireball(fireball) => self.mob_fireball(level, id, &fireball),
                 Effect::WitchThrow(target) => self.witch_throw(level, id, target),
                 Effect::ThrowTrident(target, from) => self.mob_throw_trident(level, id, target, from),
+                Effect::ThrowIceBall(target, from) => self.mob_throw_ice_ball(level, id, target, from),
                 Effect::Cure => discarded |= self.cure_zombie_villager(level, id, position),
                 Effect::Zombify(killer, source) => discarded |= self.zombify_villager(level, id, position, killer, &source),
                 Effect::Rally(alert) => self.rally(level, &alert),
@@ -292,14 +301,14 @@ impl Game {
                     }
                 }
                 Effect::DeathNotice(notice) => self.announce_mob_death(level, id, notice),
-                Effect::RemoveBlock(block, poofs) => self.remove_block_by_mob(level, block, &poofs),
+                Effect::RemoveBlock(block, poofs, silent) => self.remove_block_by_mob(level, block, &poofs, silent),
                 Effect::WakeInfested(block, griefing) => self.wake_infested(level, id, block, griefing),
                 Effect::Infested(center, motion) => self.spawn_infested_silverfish(level, center, motion),
                 Effect::MergeIntoStone(block) => self.merge_into_stone(level, block),
                 Effect::Shoot(shot) => self.mob_shoot(level, id, &shot),
                 Effect::VehicleLookAt(vehicle, target) => self.vehicle_look_at(level, vehicle, &target),
                 Effect::BlockProgress(packet, block) => self.send_block_progress(level, block, &packet),
-                Effect::BreakDoor(door) => self.break_door(level, door),
+                Effect::BreakDoor(door, silent) => self.break_door(level, door, silent),
                 Effect::Nearby(packet, at) => {
                     self.send_nearby_packet(level, at, packet);
                 }
@@ -319,8 +328,12 @@ impl Game {
                 Effect::CalmFox(partner) => self.calm_fox(level, partner),
                 Effect::SpitOut(stack, at) => self.spit_out(level, id, *stack, at),
                 Effect::Mouthed(item) => self.mouth_item_entity(level, id, item),
-                Effect::LevelPitched(mut heard, [min, max]) => {
-                    heard.sound.pitch = self.shared.world.levels[level].random.next_float() * (max - min) + min;
+                Effect::LevelPitched(mut heard, pitch) => {
+                    heard.sound.pitch = pitch.draw(&mut *self.shared.world.levels[level].random);
+                    self.play_heard(level, id, &heard);
+                }
+                Effect::ThrowPitched(mut heard) => {
+                    heard.sound.pitch = THROW_PITCH / (self.shared.world.levels[level].random.next_float() * THROW_PITCH_SPREAD + THROW_PITCH_BASE);
                     self.play_heard(level, id, &heard);
                 }
                 Effect::LevelRoll => {
@@ -363,8 +376,7 @@ impl Game {
                 }
                 Effect::OwnerGameEvent(event, at, owner) => {
                     let source = owner.and_then(|owner| self.source_of(level, owner));
-                    let dying = owner.filter(|_| source.is_some() && event == GameEvent::named(ENTITY_DIE)).and_then(|owner| self.consume_attacker_experience(level, owner, at));
-                    let context = self.with_online_player(crate::world::game_events::Context { source, affected: None, dying });
+                    let context = self.with_online_player(crate::world::game_events::Context::of(source, None));
                     self.shared.world.levels[level].game_event(event, at, context);
                     self.deliver_posted(level);
                 }
@@ -372,9 +384,14 @@ impl Game {
                 Effect::Pushed(target, impulse) => self.push_member(level, target, impulse),
                 Effect::Pull(target, delta) => self.pull_member(level, target, delta),
                 Effect::HurtByPlayer(player, hurt) => self.hurt_by_player(player, &hurt, crate::game::commands::Target::Entity(level, id)),
-                Effect::Disk(placement) => self.place_mob_disk(level, &placement),
+                Effect::Disk(placement) => self.place_disk(level, Member::Entity(id), &placement),
                 Effect::Enchanted(effect, enchantment_level, slot) => self.run_located_effect(level, Member::Entity(id), (effect, enchantment_level), slot),
                 Effect::ChangedBlock => self.mob_changed_block(level, id),
+                Effect::CrackIce(pos) => {
+                    self.shared.world.levels[level].step_on_brittle_ice(pos);
+                    self.send_level_events(level);
+                }
+                Effect::SulfurBodyChanged(previous) => self.sulfur_body_changed(level, id, &previous),
                 Effect::RemovedFromFrame(map, pos) => self.removed_from_frame(map, pos, id),
                 Effect::LevelEvent(event, block, data) => {
                     self.shared.world.levels[level].level_event(event, block, data);
@@ -445,7 +462,11 @@ impl Game {
             return Some(player);
         }
         let entity = self.entities[level].get(self.entities[level].entity_with_uuid(uuid)?)?;
-        Some(Culprit {
+        Some(self.entity_culprit(entity))
+    }
+
+    pub(in crate::game) fn entity_culprit(&self, entity: &Entity) -> Culprit {
+        Culprit {
             tamer: self.tamer_of(entity),
             mob: mob::is_mob(entity),
             living: mob::state(entity).is_some(),
@@ -456,7 +477,7 @@ impl Game {
             held_name: Culprit::held_name(mob::main_hand(entity)),
             team: self.entity_team(entity).map(|team| team.name.clone()),
             ..self.source_culprit(&Source::of(entity))
-        })
+        }
     }
 
     fn player_culprit(&self, uuid: u128, level: Option<usize>) -> Option<Culprit> {
@@ -475,7 +496,7 @@ impl Game {
         let Some(detailed) = self.with_drop_facts(source) else {
             return self.affect_mob(level, id, |entity, place, effects| mob::hurt(entity, source, amount, place, effects));
         };
-        let mut entity = self.entities[level].take(id)?;
+        let mut entity = self.take_related(level, id)?;
         if !matches!(entity.behavior, Behavior::Mob(_)) {
             self.entities[level].restore(entity);
             return None;
@@ -495,7 +516,7 @@ impl Game {
         id: i32,
         act: impl FnOnce(&mut Entity, &mob::Place, &mut Vec<Effect>) -> T,
     ) -> Option<T> {
-        let mut entity = self.entities[level].take(id)?;
+        let mut entity = self.take_related(level, id)?;
         if !matches!(entity.behavior, Behavior::Mob(_)) {
             self.entities[level].restore(entity);
             return None;

@@ -1,4 +1,4 @@
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Mutex;
 
@@ -10,6 +10,9 @@ const EPOLL_THREAD: &str = "Netty Epoll IO #";
 const NIO_THREAD: &str = "Netty NIO IO #";
 const EPOLL_RESET: &str = "io.netty.channel.unix.Errors$NativeIoException: recvAddress(..) failed with error(-104): Connection reset by peer";
 const NIO_RESET: &str = "java.net.SocketException: Connection reset";
+/// 26.4 EventLoopGroupHolder.remote prefers KQueue (macOS) over Epoll.
+const KQUEUE_THREAD: &str = "Netty Kqueue IO #";
+const KQUEUE_RESET: &str = "io.netty.channel.unix.Errors$NativeIoException: readAddress(..) failed with error(-54): Connection reset by peer";
 static NATIVE_TRANSPORT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
 
 pub fn use_native_transport(native: bool) {
@@ -20,19 +23,46 @@ fn epoll() -> bool {
     cfg!(target_os = "linux") && NATIVE_TRANSPORT.load(std::sync::atomic::Ordering::Relaxed)
 }
 
+fn kqueue() -> bool {
+    cfg!(target_os = "macos") && NATIVE_TRANSPORT.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 pub fn network_thread(connection: u64) -> String {
-    let name = if epoll() { EPOLL_THREAD } else { NIO_THREAD };
+    let name = if kqueue() {
+        KQUEUE_THREAD
+    } else if epoll() {
+        EPOLL_THREAD
+    } else {
+        NIO_THREAD
+    };
     format!("{name}{}", (connection + 1) % crate::config::event_loops() as u64)
 }
 
 pub fn connection_reset() -> &'static str {
-    if epoll() { EPOLL_RESET } else { NIO_RESET }
+    if kqueue() {
+        KQUEUE_RESET
+    } else if epoll() {
+        EPOLL_RESET
+    } else {
+        NIO_RESET
+    }
 }
 const HIDDEN_ADDRESS: &str = "IP hidden";
 pub const IO_THREAD: &str = "IO-Worker-1";
 
+thread_local! {
+    static DEFAULT_THREAD: Cell<&'static str> = const { Cell::new(SERVER_THREAD) };
+}
+
+pub fn as_thread<T>(thread: &'static str, run: impl FnOnce() -> T) -> T {
+    let previous = DEFAULT_THREAD.replace(thread);
+    let result = run();
+    DEFAULT_THREAD.set(previous);
+    result
+}
+
 pub fn info(message: &str) {
-    line(SERVER_THREAD, "INFO", message);
+    line(DEFAULT_THREAD.get(), "INFO", message);
 }
 
 pub fn info_from(thread: &str, message: &str) {
@@ -40,7 +70,7 @@ pub fn info_from(thread: &str, message: &str) {
 }
 
 pub fn warn(message: &str) {
-    line(SERVER_THREAD, "WARN", message);
+    line(DEFAULT_THREAD.get(), "WARN", message);
 }
 
 pub fn warn_from(thread: &str, message: &str) {
@@ -48,7 +78,7 @@ pub fn warn_from(thread: &str, message: &str) {
 }
 
 pub fn error(message: &str) {
-    line(SERVER_THREAD, "ERROR", message);
+    line(DEFAULT_THREAD.get(), "ERROR", message);
 }
 
 pub fn error_from(thread: &str, message: &str) {

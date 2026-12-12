@@ -13,10 +13,11 @@ pub struct LightEdits {
     blocks: Vec<Pos>,
 }
 
-pub fn light_edits(before: &[Section], after: &Chunk) -> LightEdits {
+pub fn light_edits(before: &[(usize, Section)], after: &Chunk) -> LightEdits {
     let mut edits = LightEdits::default();
     let min_section = after.min_y >> 4;
-    for (index, (old, new)) in before.iter().zip(&after.sections).enumerate() {
+    for (index, old) in before {
+        let (index, new) = (*index, &after.sections[*index]);
         let (was_empty, empty) = (old.has_only_air(), new.has_only_air());
         if was_empty && empty {
             continue;
@@ -48,6 +49,12 @@ impl Level {
             self.light.held.insert(pos);
         }
         self.light_loaded(pos.0, pos.1);
+    }
+
+    pub(in crate::world) fn light_blocks_settled(&mut self, pos: (i32, i32)) {
+        if self.light.is_initialized(pos) {
+            self.light.initialized.push(pos);
+        }
     }
 
     pub(in crate::world) fn light_step(&mut self, pos: (i32, i32)) {

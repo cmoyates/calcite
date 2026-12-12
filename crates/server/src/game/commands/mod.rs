@@ -76,6 +76,7 @@ mod spread;
 mod stopwatch;
 mod summon;
 mod suggestions;
+mod validation;
 mod swing;
 mod tag;
 mod target;
@@ -114,6 +115,7 @@ pub(in crate::game) use fetch_profile::{fetched_profile_report, profile_tag};
 pub(in crate::game) use execution::{Reentrant, Tracer};
 pub(in crate::game) use message::{CommandError, Message, failure, failure_at};
 pub use source::{CommandSource, FUNCTION_LEVEL, Source, Sources};
+pub(in crate::game) use validation::validate_deferred;
 pub(in crate::game) use messaging::Delivery;
 pub(in crate::game) use target::{Target, View};
 
@@ -245,6 +247,7 @@ const SUGGESTERS: &[&[(&str, Suggester)]] = &[
     tick::SUGGESTERS,
     operators::SUGGESTERS,
     random::SUGGESTERS,
+    recipe::SUGGESTERS,
     scoreboard::SUGGESTERS,
     stopwatch::SUGGESTERS,
     game_test::SUGGESTERS,

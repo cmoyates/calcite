@@ -13,6 +13,7 @@ mod shulker_box;
 mod slots;
 mod sign_placement;
 mod anchor;
+pub(in crate::world) use anchor::{MAX_ANCHOR_CHARGES, anchor_charges, with_anchor_charges};
 mod beehive;
 mod berries;
 mod bookshelf;
@@ -36,7 +37,7 @@ use super::drops::ItemDrop;
 use super::falling::Fall;
 use super::blocks::Pos;
 use super::tnt::Primed;
-use super::dispensing::EntityDispense;
+use super::dispensing::DispenseRequest;
 
 const BORDER_MARGIN: f32 = 1.0e-5;
 
@@ -63,7 +64,7 @@ pub struct NotPorted;
 
 pub enum Effect {
     Event { kind: i32, pos: Pos, data: i32, from_actor: bool },
-    Sound { event: u32, position: [f64; 3], volume: f32, pitch: f32, seed: i64, from_actor: bool },
+    Sound { event: calcite_data::SoundEvent, position: [f64; 3], volume: f32, pitch: f32, seed: i64, from_actor: bool },
     Beacon(BeaconEvent),
     Crafted(Crafted),
     Fall(Fall),
@@ -75,7 +76,7 @@ pub enum Effect {
     Experience(Experience),
     Drop(ItemDrop),
     Primed(Primed),
-    Dispense(Box<EntityDispense>),
+    Dispense(Box<DispenseRequest>),
     Shriek(Pos, u128),
     Respond(Pos, BlockState, i32),
     AvoidVibration(u128),
@@ -144,10 +145,10 @@ pub struct ParticleEffect {
 }
 
 impl Level {
-    pub fn sound_effect(&self, event: u32, pos: Pos, volume: f32, pitch: f32) -> Effect {
+    pub fn sound_effect(&self, event: impl Into<calcite_data::SoundEvent>, pos: Pos, volume: f32, pitch: f32) -> Effect {
         let seed = self.sound_seeds.borrow_mut().next_long();
         Effect::Sound {
-            event,
+            event: event.into(),
             position: block_center(pos),
             volume,
             pitch,
@@ -170,7 +171,10 @@ pub fn within_border(border: &WorldBorder, [x, _, z]: Pos) -> bool {
 }
 
 pub fn within_bounds(border: &WorldBorder, x: f64, z: f64) -> bool {
-    let ([min_x, max_x], [min_z, max_z]) = border.edges();
+    within_edges(border.edges(), x, z)
+}
+
+pub fn within_edges(([min_x, max_x], [min_z, max_z]): ([f64; 2], [f64; 2]), x: f64, z: f64) -> bool {
     x >= min_x && x < max_x && z >= min_z && z < max_z
 }
 

@@ -1,11 +1,15 @@
+use std::collections::HashMap;
 use std::sync::Mutex;
 
 use crate::compile::{Compiler, Function};
 use crate::context::{BufferPool, SamplerContext};
 use crate::definition::SettingsDef;
 use crate::material::MaterialSystem;
-use crate::sampler::Program;
+use crate::mth::{chunk_key, floor_f32};
+use crate::providers::Generation;
+use crate::sampler::{NodeId, Program, SharedCorners};
 use crate::seeding::{Positional, Seeding};
+use crate::sampler::YGate;
 use crate::volume::Volume;
 
 pub struct SpawnBound {
@@ -22,18 +26,27 @@ pub struct RandomState {
     aquifer_random: Positional,
     materials: MaterialSystem,
     spawn_target: Vec<Vec<SpawnBound>>,
+    anchors: Generation,
     buffer_pools: Mutex<Vec<BufferPool>>,
+    corners: SharedCorners,
+    column_levels: Mutex<HashMap<(NodeId, i64), i32>>,
 }
 
 const AQUIFER_RANDOM: &str = "minecraft:aquifer";
 const CHUNK_SURFACE_LEVEL: usize = 6;
 const FINAL_DENSITY: usize = 7;
 const MAX_BUFFER_POOLS: usize = 16;
+const KEPT_COLUMN_LEVELS: usize = 1 << 16;
 
 impl RandomState {
     pub fn new(seed: i64, settings: &SettingsDef) -> RandomState {
+        let anchors = Generation { min_y: settings.min_y, depth: settings.height, sea_level: settings.sea_level };
+        RandomState::for_level(seed, settings, anchors)
+    }
+
+    pub fn for_level(seed: i64, settings: &SettingsDef, anchors: Generation) -> RandomState {
         let seeding = Seeding::new(seed, settings.legacy_random_source);
-        let mut compiler = Compiler::new(&seeding);
+        let mut compiler = Compiler::new(&seeding, anchors);
         let mut compile = |def| compiler.compile(def);
         let router = settings.router.map(&mut compile);
         let aquifers = settings.aquifers.map(|aquifers| aquifers.map(&mut compile));
@@ -51,13 +64,18 @@ impl RandomState {
             aquifer_random: seeding.random_factory(AQUIFER_RANDOM),
             materials,
             spawn_target,
+            anchors,
             buffer_pools: Mutex::new(Vec::new()),
+            corners: SharedCorners::default(),
+            column_levels: Mutex::new(HashMap::new()),
         }
     }
 
     pub fn cached_context<'c>(&self) -> SamplerContext<'c> {
         let pool = self.buffer_pools.lock().expect("no thread panics holding the pools").pop();
-        SamplerContext::cached_in(pool.unwrap_or_default())
+        let mut ctx = SamplerContext::cached_in(pool.unwrap_or_default());
+        ctx.share_corners(SharedCorners::clone(&self.corners));
+        ctx
     }
 
     pub fn release_context(&self, ctx: SamplerContext) {
@@ -70,6 +88,10 @@ impl RandomState {
 
     pub fn seed(&self) -> i64 {
         self.seed
+    }
+
+    pub fn anchors(&self) -> Generation {
+        self.anchors
     }
 
     pub fn router(&self) -> &[Function; 8] {
@@ -102,6 +124,32 @@ impl RandomState {
 
     pub fn sample(&self, ctx: &mut SamplerContext, function: Function, x: i32, y: i32, z: i32) -> f32 {
         self.program.sample(ctx, function.node, x, y, z)
+    }
+
+    pub(crate) fn column_level(&self, ctx: &mut SamplerContext, function: Function, [x, z]: [i32; 2]) -> i32 {
+        let point = Volume::blocks([1, 1, 1], [x, 0, z]);
+        let shared = !self.program.reads_context(ctx, function.node, &point) && !ctx.volumes_cover(x, z);
+        let key = (function.node, chunk_key(x, z));
+        if shared && let Some(&level) = self.kept_levels().get(&key) {
+            return level;
+        }
+        let level = floor_f32(self.sample(ctx, function, x, 0, z));
+        if shared {
+            let mut levels = self.kept_levels();
+            if levels.len() >= KEPT_COLUMN_LEVELS {
+                levels.clear();
+            }
+            levels.insert(key, level);
+        }
+        level
+    }
+
+    fn kept_levels(&self) -> std::sync::MutexGuard<'_, HashMap<(NodeId, i64), i32>> {
+        self.column_levels.lock().expect("no thread panics holding the column levels")
+    }
+
+    pub(crate) fn y_gate(&self, function: Function, heights: [i32; 2]) -> Option<YGate> {
+        self.program.y_gate(function.node, heights)
     }
 
     pub fn sample_volume(&self, ctx: &mut SamplerContext, function: Function, out: &mut [f32], volume: &Volume) {

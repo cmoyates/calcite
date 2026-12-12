@@ -12,11 +12,12 @@ use super::predicates::{distance, double_bounds, entity_predicate_with, int_boun
 use super::references::References;
 
 const MOB_EFFECTS: &str = "minecraft:mob_effect";
-const WORN: [(&str, WornSlot); 5] = [
+const WORN: [(&str, WornSlot); 6] = [
     ("chest", WornSlot::Chest),
     ("legs", WornSlot::Legs),
     ("feet", WornSlot::Feet),
     ("body", WornSlot::Body),
+    ("saddle", WornSlot::Saddle),
     ("offhand", WornSlot::Offhand),
 ];
 
@@ -43,15 +44,15 @@ pub fn part<'a>(kind: &str, value: &'a JsonElement, predicate: &mut EntityPredic
         "minecraft:flags" => flags(value).map(|flags| add(predicate, [EntityPart::Flags(flags)])),
         "minecraft:equipment" => equipment(value, predicate),
         "minecraft:periodic_tick" => positive_int(value).map(|period| add(predicate, [EntityPart::PeriodicTick(period)])),
-        "minecraft:vehicle" => entity_predicate_with(value, references).map(|vehicle| {
+        "minecraft:vehicle" => references.related(|| entity_predicate_with(value, references)).map(|vehicle| {
             references.reads_vehicle();
             predicate.vehicle = Some(owned(vehicle));
         }),
-        "minecraft:passenger" => entity_predicate_with(value, references).map(|passenger| {
+        "minecraft:passenger" => references.related(|| entity_predicate_with(value, references)).map(|passenger| {
             references.reads_passengers();
             add(predicate, [EntityPart::Passenger(owned(passenger))]);
         }),
-        "minecraft:targeted_entity" => entity_predicate_with(value, references).map(|target| {
+        "minecraft:targeted_entity" => references.related(|| entity_predicate_with(value, references)).map(|target| {
             references.reads_targets();
             add(predicate, [EntityPart::Targeted(owned(target))]);
         }),

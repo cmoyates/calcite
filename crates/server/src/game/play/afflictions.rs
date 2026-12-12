@@ -15,6 +15,7 @@ use crate::game::effect_rules::{
     UPDATE_INTERVAL, add_modifiers, harm_amount, heal_amount, heals, instant_harm_amount, instant_heal_amount, remove_modifiers,
     should_apply, started_absorption, tick_time, update_packet,
 };
+use crate::game::freezing::EFFECT_FREEZE_TICKS;
 use crate::game::send;
 use crate::game::sounds::{PLAYERS, PlacedSound, SoundEvent, sound_packet};
 
@@ -50,7 +51,7 @@ impl PlayListener {
         if !can_be_affected(player_kind(), instance.effect) {
             return false;
         }
-        self.pulse = self.pulse.wrapping_add(1);
+        self.stir();
         let effect = instance.effect;
         let amplifier = instance.amplifier;
         let changed = match self.effects.get_mut(effect) {
@@ -121,8 +122,7 @@ impl PlayListener {
         let effects = self.effects.loot_facts();
         let level = &arena.shared.world.levels[self.level];
         let origin = self.movement.body.position;
-        let random = &level.sound_seeds;
-        self.trigger(arena, |advancements, rewards| advancements.effects_changed(&effects, source.map(|facts| (facts, origin, level)), random, rewards));
+        self.trigger(arena, |advancements, rewards| advancements.effects_changed(&effects, source.map(|facts| (facts, origin, level)), rewards));
     }
 
     fn on_effect_updated(&mut self, instance: &EffectInstance, refresh: bool, source: Option<&calcite_loot::EntityFacts>, arena: &mut Arena) {
@@ -152,7 +152,7 @@ impl PlayListener {
     }
 
     fn play_effect_sound(&mut self, effect: usize, arena: &Arena, heard: bool) {
-        let Some(name) = mob_effects()[effect].sound else {
+        let Some(name) = mob_effects()[effect].sound.filter(|_| !self.entity_data.silent()) else {
             return;
         };
         let event = SoundEvent { name, source: PLAYERS };
@@ -258,6 +258,7 @@ impl PlayListener {
             EffectKind::Absorption => return self.entity_data.absorption() > 0.0,
             EffectKind::BadOmen => return !self.bad_omen_turns(amplifier, arena),
             EffectKind::RaidOmen => return !self.raid_omen_ends(amplifier),
+            EffectKind::Freezing => self.freeze_for_ticks(EFFECT_FREEZE_TICKS),
             _ => {}
         }
         true

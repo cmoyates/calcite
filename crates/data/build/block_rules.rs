@@ -12,7 +12,7 @@ const DEFAULT_HOOK_CLASSES: [&str; 2] = ["BlockBehaviour", "Block"];
 const PORTED_HOOKS: [(&str, usize, &[&str]); 5] = [
     ("neighborChanged", 3, &[
         "AbstractSkullBlock", "BaseRailBlock", "BellBlock", "BigDripleafBlock", "CommandBlock", "CopperBulbBlock",
-        "CrafterBlock", "DiodeBlock", "DispenserBlock", "DoorBlock", "FenceGateBlock", "FrostedIceBlock", "HopperBlock",
+        "CrafterBlock", "DiodeBlock", "DispenserBlock", "DoorBlock", "FenceGateBlock", "FrostedIceBlock", "HopperBlock", "JukeboxBlock",
         "LiquidBlock", "NoteBlock", "PistonBaseBlock", "PistonHeadBlock", "RedstoneLampBlock", "RedstoneTorchBlock",
         "RedstoneWireBlock", "ShelfBlock", "SpongeBlock", "StructureBlock", "TestBlock", "TntBlock", "TrapDoorBlock",
     ]),
@@ -33,8 +33,7 @@ const PORTED_HOOKS: [(&str, usize, &[&str]); 5] = [
     ]),
     ("updateIndirectNeighbourShapes", 6, &["RedstoneWireBlock"]),
     ("spawnAfterBreak", 7, &[
-        "DropExperienceBlock", "InfestedBlock", "RedStoneOreBlock", "SculkCatalystBlock", "SculkSensorBlock",
-        "SculkShriekerBlock", "SpawnerBlock",
+        "DropExperienceBlock", "DropExperienceEntityBlock", "InfestedBlock", "RedStoneOreBlock", "SpawnerBlock",
     ]),
 ];
 const PARTICLES: usize = 8;
@@ -46,23 +45,36 @@ const FALLING_CLASS: usize = 13;
 const TURNS_INTO: usize = 14;
 const BOUNCE_RESTITUTION: usize = 15;
 const BOUNCE_ON: usize = 16;
+const FELL_FROM: usize = 17;
+const FELL_FROM_RULES: [(&str, &str); 9] = [
+    ("BlockBehaviour", "OtherClimbable"),
+    ("LadderBlock", "Ladder"),
+    ("TrapDoorBlock", "Ladder"),
+    ("ScaffoldingBlock", "Scaffolding"),
+    ("VineBlock", "Vines"),
+    ("WeepingVinesBlock", "WeepingVines"),
+    ("WeepingVinesPlantBlock", "WeepingVines"),
+    ("TwistingVinesBlock", "TwistingVines"),
+    ("TwistingVinesPlantBlock", "TwistingVines"),
+];
 const BOUNCE_RULES: [(&str, &str); 2] = [("Block", "Silent"), ("ShelfMushroomBlock", "ShelfMushroom")];
 const HURTING_FALLS: [&str; 1] = ["AnvilBlock"];
 const QUIET_FALLS: [&str; 2] = ["FallingBlock", ""];
-const FALL_RULES: [(&str, &str); 8] = [
+const FALL_RULES: [(&str, &str); 9] = [
     ("Block", "Default"),
     ("HayBlock", "Hay"),
     ("SlimeBlock", "Slime"),
     ("HoneyBlock", "Honey"),
     ("FarmlandBlock", "Farmland"),
     ("TurtleEggBlock", "TurtleEgg"),
-    ("PointedDripstoneBlock", "PointedDripstone"),
+    ("PointedDripstoneBlock", "Stalagmite"),
+    ("IcicleBlock", "Stalagmite"),
     ("PowderSnowBlock", "PowderSnow"),
 ];
 const DESTROY_EVENT: i32 = 2001;
 const STRAW_BED_DESTROY_EVENT: i32 = 2014;
 const NO_EVENT: i32 = -1;
-const SHAPE_RULES: [(&str, &str); 109] = [
+const SHAPE_RULES: [(&str, &str); 110] = [
     ("BlockBehaviour", "Keep"),
     ("BarrierBlock", "Waterlogged"),
     ("LightBlock", "Waterlogged"),
@@ -141,7 +153,7 @@ const SHAPE_RULES: [(&str, &str); 109] = [
     ("SporeBlossomBlock", "CeilingAttached"),
     ("WallHangingSignBlock", "WallHangingSign"),
     ("LanternBlock", "Lantern"),
-    ("AmethystClusterBlock", "Amethyst"),
+    ("AbstractCrystalClusterBlock", "Amethyst"),
     ("CarpetBlock", "Supported"),
     ("SeaPickleBlock", "Supported"),
     ("ShelfMushroomBlock", "WallAttached"),
@@ -161,6 +173,7 @@ const SHAPE_RULES: [(&str, &str); 109] = [
     ("SpeleothemBlock", "Speleothem"),
     ("MultifaceBlock", "Multiface"),
     ("BeehiveBlock", "Beehive"),
+    ("JukeboxBlock", "Jukebox"),
     ("BigDripleafBlock", "BigDripleaf"),
     ("BigDripleafStemBlock", "BigDripleafStem"),
     ("ChorusFlowerBlock", "ChorusFlower"),
@@ -303,7 +316,8 @@ fn block_rules(block: &Value) -> String {
         .find(|(name, _)| *name == class(BOUNCE_ON))
         .map(|(_, rule)| rule)
         .unwrap_or_else(|| panic!("{} bounces with {}, which is not ported", fields[0], class(BOUNCE_ON)));
+    let fell_from = crate::unmapped::mapped(&FELL_FROM_RULES, "getFellFromLocation", class(FELL_FROM));
     format!(
-        "BlockRules {{ shape: ShapeRule::{shape}, has_loot: {has_loot}, destroy_event: {destroy_event}, fall: FallRule::{fall}, fall_reduction: f32::from_bits({reduction}), fall_delay: {fall_delay}, hurts_falling: {hurts}, turns_into: {turns_into}, bounce_restitution: f32::from_bits({restitution}), bounce: BounceRule::{bounce} }}"
+        "BlockRules {{ shape: ShapeRule::{shape}, has_loot: {has_loot}, destroy_event: {destroy_event}, fall: FallRule::{fall}, fall_reduction: f32::from_bits({reduction}), fall_delay: {fall_delay}, hurts_falling: {hurts}, turns_into: {turns_into}, bounce_restitution: f32::from_bits({restitution}), bounce: BounceRule::{bounce}, fell_from: FellFromRule::{fell_from} }}"
     )
 }

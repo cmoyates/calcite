@@ -76,6 +76,10 @@ impl Entities {
         self.save_passengers(entity, self.save_seated(entity, false, None)?)
     }
 
+    pub fn save_last_forgotten(&self, id: i32) -> Option<Compound> {
+        self.save_seated(self.last_forgotten(id)?, false, None)
+    }
+
     pub fn data_to_match(&self, id: i32, fields: Fields) -> Option<Compound> {
         let entity = self.get(id)?;
         let tag = self.save_seated(entity, false, Some(fields))?;
@@ -132,6 +136,9 @@ impl Entities {
     }
 
     fn save_passengers(&self, entity: &Entity, mut tag: Compound) -> Option<Compound> {
+        if entity.passengers.is_empty() {
+            return Some(tag);
+        }
         let passengers: Vec<Tag> = entity
             .passengers
             .iter()
@@ -139,8 +146,10 @@ impl Entities {
             .filter_map(|passenger| self.save_with_passengers(passenger))
             .map(Tag::Compound)
             .collect();
-        if !passengers.is_empty() {
-            tag.insert(PASSENGERS.to_owned(), Tag::List(passengers));
+        let none_saved = passengers.is_empty();
+        tag.insert(PASSENGERS.to_owned(), Tag::List(passengers));
+        if none_saved {
+            tag.remove(PASSENGERS);
         }
         Some(tag)
     }
@@ -259,7 +268,7 @@ impl Entity {
             Behavior::Fangs(fangs) => fangs.save(&mut put),
             Behavior::ItemSpawner(spawner) => spawner.save(&mut put),
             Behavior::Eye(eye) => eye.save(&mut put),
-            Behavior::Mob(mob) => mob.save(&self.data, self.tick_count, (self.eye_in_water(), self.in_powder_snow), &mut put),
+            Behavior::Mob(mob) => mob.save(&self.data, self.tick_count, (self.eye_in_water(), self.freezing_in_powder_snow()), &mut put),
             Behavior::Knot(_) => {}
             Behavior::Frame(_) => super::hanging::frame::save(self, &mut put),
             Behavior::Painting(_) => super::hanging::painting::save(self, &mut put),

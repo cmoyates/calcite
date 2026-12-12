@@ -22,7 +22,6 @@ use crate::network::{self, NetworkState};
 use crate::players::{OldUsers, PlayerLists, USER_CACHE, UserCache, old_lists_removed};
 use crate::properties::ServerProperties;
 use crate::registry_sync::RegistrySync;
-use crate::server_key::ServerKey;
 use crate::services::Services;
 use crate::status::{StatusBoard, StatusReplies, StatusSnapshot};
 use crate::options::Options;
@@ -31,7 +30,7 @@ use crate::server_thread::{self, ServerThread};
 use crate::watchdog::{self, TickClock};
 use crate::{code_of_conduct, server_links};
 use crate::world::session_lock::SessionLock;
-use crate::world::validation::{self, DirectoryValidator};
+use crate::world::validation::DirectoryValidator;
 use crate::world::{Distances, World, creation};
 
 const FLUSH_TIME: Duration = Duration::from_secs(1);
@@ -85,8 +84,8 @@ pub async fn run(properties: ServerProperties, config: &Config, options: &Option
     let world_dir = options.universe().join(&level_id);
     let validator = DirectoryValidator::read(&options.universe());
     let refused = match validator.validate_directory(&world_dir, true) {
-        Ok(issues) if issues.is_empty() => None,
-        Ok(issues) => Some(validation::exception(&world_dir, &issues)),
+        Ok(None) => None,
+        Ok(Some(refusal)) => Some(refusal.exception()),
         Err(error) => Some(format!("java.io.IOException: {error}")),
     };
     if let Some(exception) = refused {
@@ -151,11 +150,12 @@ pub async fn run(properties: ServerProperties, config: &Config, options: &Option
     let wake = Wake::default();
     let (sender, received) = mpsc::channel();
     let events = EventSender::new(sender, wake.clone());
-    let gui = if crate::gui::wanted(options.has(crate::options::NOGUI)) { crate::gui::show(&config.gui, events.clone()) } else { None };
+    let performance = std::sync::Arc::new(crate::performance::Performance::load(&config.performance));
+    let gui = if crate::gui::wanted(options.has(crate::options::NOGUI)) { crate::gui::show(&config.gui, events.clone(), std::sync::Arc::clone(&performance)) } else { None };
     if let Some(hub) = notifier.hub() {
         hub.attach(events.clone());
     }
-    let setup = (config.play.chunk_loader_threads, distances);
+    let setup = (config.play.chunk_loader_threads, distances, performance);
     crate::world::upgrader::run_if_asked(&world_dir, origin.settings(), options);
     let mut world = match World::load(&world_dir, origin, setup, crate::game::generation_hooks(), &wake) {
         Ok(world) => world,
@@ -218,14 +218,7 @@ java.lang.IllegalArgumentException: {error}"));
     log::info(&format!("Starting minecraft server version {VERSION_NAME}"));
     log::info("Loading properties");
     log::info(&format!("Default game type: {}", game_type_name(config, properties.game_mode)));
-    log::info("Generating keypair");
-    let key = match ServerKey::generate(config.login.key_bits) {
-        Ok(key) => key,
-        Err(error) => {
-            log::error(&format!("Failed to generate key pair: {error}"));
-            return ExitCode::FAILURE;
-        }
-    };
+    let keys = crate::session_keys::ServerKeys::new(properties.key_rotation_period_seconds);
     let ip = &properties.server_ip;
     log::info(&format!("Starting Minecraft server on {}:{port}", if ip.is_empty() { "*" } else { ip }));
     let listener = match network::bind(ip, port, config.network.listen_backlog) {
@@ -331,7 +324,11 @@ java.lang.IllegalArgumentException: {error}"));
         live,
         online_mode: properties.online_mode,
         prevent_proxy_connections: properties.prevent_proxy_connections,
-        key,
+        allowed_connection_ids: (!properties.allowed_connection_ids.is_empty())
+            .then(|| properties.allowed_connection_ids.split(',').map(str::trim).filter(|id| !id.is_empty()).map(str::to_owned).collect()),
+        legacy_status: properties.enable_legacy_status,
+        keys,
+        compression_threshold: crate::messages::requested_compression(properties.network_compression_threshold),
         services: Arc::clone(&services),
         log_ips: properties.log_ips,
         read_timeout: Duration::from_secs(config.network.read_timeout_seconds),
@@ -342,8 +339,8 @@ java.lang.IllegalArgumentException: {error}"));
         notifier,
     });
     log::info(&format!(
-        "Done ({:.3}s)! For help, type \"help\"",
-        level_started.elapsed().as_secs_f64()
+        "Done ({}s)! For help, type \"help\"",
+        calcite_java::format_fixed(level_started.elapsed().as_secs_f64(), 3)
     ));
     if let Some(link) = &gui {
         link.set_running(&properties.server_ip, port);

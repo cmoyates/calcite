@@ -43,7 +43,7 @@ impl<L: FeatureLevel> Grower<'_, L> {
         if !self.def.trunk.valid_tree_pos(self.level.block(position)) {
             return false;
         }
-        let state = self.def.trunk_provider.state(&*self.level, self.random, position);
+        let state = self.def.trunk_provider.state(&mut *self.level, self.random, position);
         self.set_trunk(position, axis.map_or(state, |axis| try_axis(state, axis)));
         true
     }
@@ -55,7 +55,7 @@ impl<L: FeatureLevel> Grower<'_, L> {
     }
 
     pub(super) fn place_below_trunk(&mut self, position: [i32; 3]) {
-        if let Some(state) = self.def.below_trunk.optional_state(&*self.level, self.random, position) {
+        if let Some(state) = self.def.below_trunk.optional_state(&mut *self.level, self.random, position) {
             self.set_trunk(position, state);
         }
     }
@@ -64,12 +64,22 @@ impl<L: FeatureLevel> Grower<'_, L> {
 pub fn place<L: FeatureLevel>(tree: &mut Grower<L>, height: i32, origin: [i32; 3]) -> Vec<Attachment> {
     let below = offset(origin, 0, -1, 0);
     match &tree.def.trunk.kind {
-        TrunkKind::Straight => {
-            tree.place_below_trunk(below);
-            for y in 0..height {
-                tree.place_log(offset(origin, 0, y, 0), None);
+        TrunkKind::Straight { width } => {
+            let width = width.sample(tree.random);
+            let north_west = offset(origin, -(width - 1) / 2, 0, -(width - 1) / 2);
+            let south_east = offset(origin, width / 2, 0, width / 2);
+            let columns: Vec<[i32; 3]> = (north_west[2]..=south_east[2])
+                .flat_map(|z| (north_west[0]..=south_east[0]).map(move |x| [x, origin[1], z]))
+                .collect();
+            for &column in &columns {
+                tree.place_below_trunk(offset(column, 0, -1, 0));
             }
-            vec![Attachment::new(offset(origin, 0, height, 0), 0, false)]
+            for y in 0..height {
+                for &column in &columns {
+                    tree.place_log(offset(column, 0, y, 0), None);
+                }
+            }
+            vec![Attachment::new(offset(north_west, 0, height, 0), 0, width == 2)]
         }
         TrunkKind::Forking => forking(tree, height, origin),
         TrunkKind::Giant => giant(tree, height, origin),

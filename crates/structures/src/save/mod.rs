@@ -3,11 +3,11 @@ mod legacy;
 mod names;
 mod template;
 
-use calcite_data::Direction;
+use calcite_data::{Direction, identifier};
 use calcite_nbt::{Compound, Tag};
 use calcite_random::LegacyRandom;
 
-use crate::definition::structures;
+use crate::definition::{structure_index, structures};
 use crate::generate::StructureStart;
 use crate::geometry::{BoundingBox, data_2d, from_2d, random_horizontal};
 use crate::jigsaw::elements::{bounding_box, has_bounding_box};
@@ -20,7 +20,6 @@ use crate::references::{References, chunk_from_key, chunk_key};
 use template::{load_jigsaw, load_template, save_jigsaw, save_template};
 
 const MAX_REFERENCE_DISTANCE: i32 = 8;
-const INVALID: &str = "INVALID";
 
 pub enum Problem {
     Error(String),
@@ -141,11 +140,6 @@ fn regenerated_monument(pieces: Vec<Piece>, seed: i64, chunk: [i32; 2]) -> Vec<P
 impl StructureStart {
     pub fn save(&self, chunk: [i32; 2]) -> Compound {
         let mut tag = Writer::default();
-        if !self.is_valid() {
-            tag.string("id", INVALID);
-            return tag.0;
-        }
-        tag.string("id", structures()[self.structure].name);
         tag.int("ChunkX", chunk[0]);
         tag.int("ChunkZ", chunk[1]);
         tag.int("references", self.references);
@@ -153,12 +147,7 @@ impl StructureStart {
         tag.0
     }
 
-    pub fn load(tag: &Compound, seed: i64, problems: &mut Vec<Problem>) -> Option<StructureStart> {
-        let id = tag.string("id").unwrap_or_default();
-        let Some(structure) = structure_index(id) else {
-            problems.push(Problem::Error(format!("Unknown stucture id: {id}")));
-            return None;
-        };
+    pub fn load(structure: usize, tag: &Compound, seed: i64, problems: &mut Vec<Problem>) -> Option<StructureStart> {
         let chunk = [tag.int("ChunkX").unwrap_or(0), tag.int("ChunkZ").unwrap_or(0)];
         let references = tag.int("references").unwrap_or(0);
         let mut pieces: Vec<Piece> = tag
@@ -170,19 +159,17 @@ impl StructureStart {
                 _ => None,
             })
             .collect();
+        if pieces.is_empty() {
+            let class = structures()[structure].kind.java_class();
+            let identity = (structure as u32).wrapping_mul(0x9E37_79B1) >> 1;
+            problems.push(Problem::Error(format!("Structure net.minecraft.world.level.levelgen.structure.structures.{class}@{identity:x} had no pieces")));
+            return None;
+        }
         if matches!(structures()[structure].kind, crate::definition::StructureKind::OceanMonument) {
             pieces = regenerated_monument(pieces, seed, chunk);
         }
-        if pieces.is_empty() {
-            return Some(StructureStart::invalid(structure, chunk));
-        }
         Some(StructureStart::new(structure, chunk, references, pieces))
     }
-}
-
-fn structure_index(id: &str) -> Option<usize> {
-    let id = if id.contains(':') { id.to_owned() } else { format!("minecraft:{id}") };
-    crate::definition::structure_index(&id)
 }
 
 pub fn save_structures<'s>(chunk: [i32; 2], starts: impl IntoIterator<Item = &'s StructureStart>, references: &References) -> Compound {
@@ -207,13 +194,13 @@ pub fn load_structures(tag: &Compound, chunk: [i32; 2], seed: i64, problems: &mu
     let mut starts = Vec::new();
     let saved_starts = tag.compound("starts").map(Compound::iter_java_order).into_iter().flatten();
     for (key, start) in saved_starts {
-        let Some(structure) = structure_index(key) else {
-            problems.push(Problem::Error(format!("Unknown structure start: {key}")));
+        let id = identifier::parse(key);
+        let Some(structure) = id.as_deref().and_then(structure_index) else {
+            problems.push(Problem::Error(format!("Unknown structure start: {}", id.as_deref().unwrap_or("null"))));
             continue;
         };
         let start = match start {
-            Tag::Compound(start) if start.string("id") == Some(INVALID) => Some(StructureStart::invalid(structure, chunk)),
-            Tag::Compound(start) => StructureStart::load(start, seed, problems),
+            Tag::Compound(start) => StructureStart::load(structure, start, seed, problems),
             _ => None,
         };
         starts.extend(start);
@@ -222,8 +209,12 @@ pub fn load_structures(tag: &Compound, chunk: [i32; 2], seed: i64, problems: &mu
     let mut references = References::default();
     if let Some(saved) = tag.compound("References") {
         for (key, sources) in saved.iter_java_order() {
-            let Some(structure) = structure_index(key) else {
-                problems.push(Problem::Warning(format!("Found reference to unknown structure '{key}' in chunk [{}, {}], discarding", chunk[0], chunk[1])));
+            let Some(id) = identifier::parse(key) else {
+                problems.push(Problem::Warning(format!("Found reference to a structure with invalid id '{key}' in chunk [{}, {}], discarding", chunk[0], chunk[1])));
+                continue;
+            };
+            let Some(structure) = structure_index(&id) else {
+                problems.push(Problem::Warning(format!("Found reference to an unknown structure '{id}' in chunk [{}, {}], discarding", chunk[0], chunk[1])));
                 continue;
             };
             let Tag::LongArray(sources) = sources else {

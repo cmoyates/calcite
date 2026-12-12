@@ -46,9 +46,8 @@ pub fn think_with(
     effects: &mut Vec<Effect>,
     act: impl FnOnce(&mut Selectors<MobGoal>, &mut MobCtx<'_>),
 ) -> Thinking {
-    if let Some(parts) = super::villager_of_mut(entity).and_then(|villager| villager.trade_parts.take()) {
-        let mut this = super::loot_facts(entity, &world.levels[level]);
-        parts.complete(&mut this);
+    if super::awaits_trades(entity) {
+        let this = super::loot_facts(entity, &world.levels[level]);
         if let Some(villager) = super::villager_of_mut(entity) {
             villager.trade_facts = Some(Box::new(calcite_loot::EntityParams { this, ..calcite_loot::EntityParams::default() }));
         }
@@ -124,7 +123,7 @@ pub fn think_with(
         Some(reins) => &mut reins.movement,
         None => &mut controls.movement,
     };
-    own_movement.set_in_water(wetness.touching_water);
+    own_movement.set_in_water(wetness.in_water());
     super::fauna::set_turtle_steering(mob_kind, own_movement, baby);
     if matches!(mob_kind, MobKind::Guardian(_)) {
         own_movement.style = calcite_ai::MoveStyle::Guardian { phase: tick_count.wrapping_add(*id) };

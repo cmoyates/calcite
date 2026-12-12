@@ -10,6 +10,7 @@ pub enum ChunkStatus {
     Empty,
     StructureStarts,
     StructureReferences,
+    NoiseBiomes,
     Biomes,
     Terrain,
     Features,
@@ -20,10 +21,11 @@ pub enum ChunkStatus {
 }
 
 impl ChunkStatus {
-    pub const ALL: [ChunkStatus; 10] = [
+    pub const ALL: [ChunkStatus; 11] = [
         ChunkStatus::Empty,
         ChunkStatus::StructureStarts,
         ChunkStatus::StructureReferences,
+        ChunkStatus::NoiseBiomes,
         ChunkStatus::Biomes,
         ChunkStatus::Terrain,
         ChunkStatus::Features,
@@ -48,6 +50,10 @@ impl ChunkStatus {
         ChunkStatus::ALL.get(id).copied()
     }
 
+    pub fn read(text: &str) -> Option<ChunkStatus> {
+        ChunkStatus::named(&calcite_data::identifier::parse(text)?)
+    }
+
     pub fn next(self) -> Option<ChunkStatus> {
         ChunkStatus::ALL.get(self.index() + 1).copied()
     }
@@ -66,10 +72,6 @@ pub struct Dependencies(Vec<ChunkStatus>);
 impl Dependencies {
     pub fn radius(&self) -> i32 {
         self.0.len().saturating_sub(1) as i32
-    }
-
-    pub fn radius_above(&self, status: ChunkStatus) -> i32 {
-        self.0.iter().rposition(|&needed| needed > status).map_or(0, |radius| radius as i32)
     }
 
     pub fn radius_of(&self, status: ChunkStatus) -> i32 {

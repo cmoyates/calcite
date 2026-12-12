@@ -2,7 +2,8 @@ use calcite_data::BlockState;
 use calcite_physics::{Aabb, BlockCollisions, BlockEntityShape, BlockGetter, BoxShape, CollisionContext, CollisionGetter, SectionShapes, VoxelShape};
 use calcite_world::Chunk;
 
-use crate::world::interaction::{border_shape, close_to_border};
+use crate::world::interaction::{border_shape, close_to_border, hits_border};
+use crate::world::recall::Recall;
 use crate::world::{Level, World};
 
 static WITHOUT_FLUIDS: CollisionContext = CollisionContext::Empty { fluids: false };
@@ -129,6 +130,54 @@ pub fn collide(mover: &Mover, movement: [f64; 3]) -> [f64; 3] {
     calcite_physics::collide(&mover, movement)
 }
 
+#[derive(Clone)]
+pub struct CollideKey {
+    area: Aabb,
+    movement: [f64; 3],
+    on_ground: bool,
+    max_up_step: u32,
+    support: Option<[i32; 3]>,
+    context: CollisionContext,
+    touched: Vec<Aabb>,
+    edges: ([f64; 2], [f64; 2]),
+}
+
+impl PartialEq for CollideKey {
+    fn eq(&self, other: &CollideKey) -> bool {
+        let boxes = |first: &Aabb, second: &Aabb| same_bits(&first.min, &second.min) && same_bits(&first.max, &second.max);
+        boxes(&self.area, &other.area)
+            && same_bits(&self.movement, &other.movement)
+            && self.on_ground == other.on_ground
+            && self.max_up_step == other.max_up_step
+            && self.support == other.support
+            && self.edges.0.map(f64::to_bits) == other.edges.0.map(f64::to_bits)
+            && self.edges.1.map(f64::to_bits) == other.edges.1.map(f64::to_bits)
+            && self.touched.len() == other.touched.len()
+            && self.touched.iter().zip(&other.touched).all(|(first, second)| boxes(first, second))
+            && self.context.same(&other.context)
+    }
+}
+
+fn same_bits(first: &[f64; 3], second: &[f64; 3]) -> bool {
+    first.map(f64::to_bits) == second.map(f64::to_bits)
+}
+
+pub type CollideMemo = Option<Box<Recall<CollideKey, [f64; 3]>>>;
+
+pub fn remembered_collide(mover: &Mover, movement: [f64; 3], memo: &mut CollideMemo) -> [f64; 3] {
+    let key = CollideKey {
+        area: mover.area,
+        movement,
+        on_ground: mover.on_ground,
+        max_up_step: mover.max_up_step.to_bits(),
+        support: mover.support,
+        context: mover.context.clone(),
+        touched: touched(&mover.area.expand_towards(movement), mover.others).copied().collect(),
+        edges: mover.world.levels[mover.level].border.edges(),
+    };
+    mover.world.levels[mover.level].recall(memo, key, || collide(mover, movement))
+}
+
 fn entity_colliders(swept: Aabb, others: &[Aabb]) -> Vec<VoxelShape> {
     touched(&swept, others).map(|other| calcite_physics::create(other.min, other.max)).collect()
 }
@@ -161,6 +210,10 @@ pub fn no_collision(world: &World, level: usize, area: Aabb, fluids: Fluids) -> 
 
 pub fn no_collision_for(world: &World, level: usize, area: Aabb, context: &CollisionContext) -> bool {
     calcite_physics::no_block_collision(LevelView { world, level }, context, area)
+}
+
+pub fn no_collision_at(world: &World, level: usize, (area, position): (Aabb, [f64; 3]), context: &CollisionContext, colliders: &[Aabb]) -> bool {
+    no_collision_for(world, level, area, context) && no_entity_collision(&area, colliders) && !hits_border(&world.levels[level].border, position, &area)
 }
 
 pub fn no_collision_without(world: &World, level: usize, area: Aabb, fluids: Fluids, gone: [i32; 3]) -> bool {

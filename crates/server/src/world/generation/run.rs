@@ -1,11 +1,12 @@
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
 
-use calcite_world::Chunk;
+use calcite_world::{Chunk, Section};
 use calcite_structures::{References, StructureStart};
 use calcite_worldgen::retrogen::{UPGRADE_HEIGHT, UPGRADE_MIN_Y};
-use calcite_worldgen::{BiomeRegion, ChunkBiomes, ProtoChunk};
+use calcite_worldgen::{CachedBiomes, NoiseGrid, ProtoChunk};
 
+use super::noise_source::NoiseSource;
 use super::{Generator, OriginalMobs, WorldgenEntities, flat};
 use super::worldgen::Worldgen;
 use crate::world::chunk_map::{ChunkPos, ChunkStatus, Step};
@@ -25,7 +26,11 @@ impl Level {
     }
 
     pub(in crate::world) fn run_step(&mut self, index: usize, step: Step, mobs: OriginalMobs) -> Ran {
-        let Step { pos, status } = step;
+        let Step { pos, status, loading } = step;
+        if loading && status != ChunkStatus::Full {
+            self.run_loading_step(pos, status);
+            return Ran::Done;
+        }
         match status {
             ChunkStatus::Spawn => {
                 if !self.protos.get(&pos).is_some_and(Proto::is_upgrading) {
@@ -52,7 +57,6 @@ impl Level {
                 return Ran::Done;
             }
             ChunkStatus::Full => {
-                self.biome_copies.remove(&pos);
                 self.settle(pos);
                 if let Some(mut proto) = self.protos.remove(&pos) {
                     let entities = proto.take_entities();
@@ -67,18 +71,15 @@ impl Level {
             _ => {}
         }
         let job = match &self.generator {
-            Generator::Flat(worldgen) if matches!(status, ChunkStatus::Biomes | ChunkStatus::Terrain) => {
-                if let (Some(terrain), Some(proto)) = (worldgen.flat_terrain(), self.protos.get_mut(&pos)) {
-                    match status {
-                        ChunkStatus::Biomes => flat::fill_biomes(terrain.biome(), proto),
-                        _ => flat::build_terrain(terrain, proto),
+            Generator::Flat(worldgen) | Generator::Debug(worldgen) if matches!(status, ChunkStatus::NoiseBiomes | ChunkStatus::Terrain) => {
+                let worldgen = Arc::clone(worldgen);
+                self.settle(pos);
+                if let Some(proto) = self.protos.get_mut(&pos) {
+                    match (status, worldgen.flat_terrain(), worldgen.fixed_biome()) {
+                        (ChunkStatus::NoiseBiomes, _, Some(biome)) => proto.fill_noise_biomes(u32::from(biome)),
+                        (ChunkStatus::Terrain, Some(terrain), _) => flat::build_terrain(terrain, proto),
+                        _ => {}
                     }
-                }
-                None
-            }
-            Generator::Debug(worldgen) if matches!(status, ChunkStatus::Biomes | ChunkStatus::Terrain) => {
-                if let (ChunkStatus::Biomes, Some(biome), Some(proto)) = (status, worldgen.fixed_biome(), self.protos.get_mut(&pos)) {
-                    flat::fill_biomes(biome, proto);
                 }
                 None
             }
@@ -107,10 +108,6 @@ impl Level {
                     self.structures.set_starts(step.pos, starts);
                 }
             }
-            Output::Biomes(draft, copy) => {
-                self.drafts.insert(step.pos, *draft);
-                self.biome_copies.insert(step.pos, copy);
-            }
             Output::Chunks(chunks) => self.take_returned(chunks),
             Output::Decorated(chunks, created, poi_changes) => {
                 self.take_returned(chunks);
@@ -120,6 +117,7 @@ impl Level {
                 }
             }
             Output::Proto(proto) => {
+                self.lent_noise.returned(step.pos);
                 self.protos.insert(step.pos, *proto);
             }
             Output::Abandoned(chunks, _) => {
@@ -133,6 +131,7 @@ impl Level {
 
     fn take_returned(&mut self, chunks: Vec<(ChunkPos, Returned)>) {
         for (pos, returned) in chunks {
+            self.lent_noise.returned(pos);
             match returned {
                 Returned::Draft(mut draft) => {
                     draft.proto.unsaved = true;
@@ -147,8 +146,23 @@ impl Level {
         }
     }
 
+    fn run_loading_step(&mut self, pos: ChunkPos, status: ChunkStatus) {
+        match status {
+            ChunkStatus::Features => self.drop_noise_biomes(pos),
+            ChunkStatus::InitializeLight => {
+                self.settle(pos);
+                self.light_blocks_settled(pos);
+            }
+            ChunkStatus::Light => {
+                self.settle(pos);
+                self.light_step(pos);
+            }
+            _ => {}
+        }
+    }
+
     fn worldgen_job(&mut self, noise: Arc<Worldgen>, level: usize, step: Step) -> Option<Job> {
-        let Step { pos, status } = step;
+        let Step { pos, status, .. } = step;
         match status {
             ChunkStatus::StructureStarts if noise.generates_structures() => {
                 let existing: Vec<usize> = self.structures.valid_references(pos).into_iter().map(|(structure, _)| structure).collect();
@@ -157,28 +171,37 @@ impl Level {
                     Generated { level, step, output: Output::Starts(starts) }
                 }))
             }
-            ChunkStatus::Biomes => {
+            ChunkStatus::NoiseBiomes => {
                 let blender = self.blender(pos);
                 let mut draft = self.take_draft(pos)?;
                 Some(Box::new(move || {
-                    noise.create_biomes(level, &mut draft.raw, blender.as_deref());
-                    let copy = draft.biome_copy();
-                    Generated { level, step, output: Output::Biomes(Box::new(draft), copy) }
+                    noise.create_noise_biomes(level, &mut draft.raw, blender.as_deref());
+                    Generated { level, step, output: Output::Chunks(vec![(pos, Returned::Draft(Box::new(draft)))]) }
+                }))
+            }
+            ChunkStatus::Biomes => {
+                let grid = self.noise_grid(pos);
+                let mut draft = self.take_draft(pos)?;
+                Some(Box::new(move || {
+                    let cached = CachedBiomes::new(grid, noise.zoom_seed());
+                    draft.raw.fill_biomes(|min, _| cached.fill_section(min));
+                    draft.raw.set_status(calcite_worldgen::ChunkStatus::Biomes);
+                    Generated { level, step, output: Output::Chunks(vec![(pos, Returned::Draft(Box::new(draft)))]) }
                 }))
             }
             ChunkStatus::Terrain => {
                 let blender = self.blender(pos);
-                let region = self.biome_region(&noise, pos);
                 let mut draft = self.take_draft(pos)?;
                 let starts = self.structures.referenced(pos);
                 let references = self.structures.references(pos).cloned().unwrap_or_default();
                 Some(Box::new(move || {
                     let beardifier = starts.beardifier(pos, &references);
-                    noise.build_terrain(level, &region, (&beardifier, blender.as_deref()), &mut draft.raw);
+                    noise.build_terrain(level, (&beardifier, blender.as_deref()), &mut draft.raw);
                     Generated { level, step, output: Output::Chunks(vec![(pos, Returned::Draft(Box::new(draft)))]) }
                 }))
             }
             ChunkStatus::Features => {
+                self.drop_noise_biomes(pos);
                 if noise.decorates_nothing() && self.structures.references(pos).is_none_or(References::is_empty) {
                     return None;
                 }
@@ -189,6 +212,7 @@ impl Level {
                     .collect();
                 if taken.len() != 9 {
                     for (other, source, kept) in taken {
+                        self.lent_noise.returned(other);
                         match (source, kept) {
                             (_, false) => {}
                             (Source::Proto(proto), true) => {
@@ -214,7 +238,7 @@ impl Level {
                             ((other, draft.proto, kept), draft.raw)
                         })
                         .unzip();
-                    let decorated = catch_unwind(AssertUnwindSafe(|| noise.decorate(&mut raws, (references, &light), &mut starts, conditions)));
+                    let decorated = catch_unwind(AssertUnwindSafe(|| noise.decorate(level, &mut raws, (references, &light), &mut starts, conditions)));
                     let spawned = match decorated {
                         Ok(spawned) => spawned,
                         Err(panic) => {
@@ -244,39 +268,65 @@ impl Level {
         }
     }
 
-    pub(super) fn biome_region(&self, noise: &Worldgen, pos: ChunkPos) -> BiomeRegion {
-        let biomes = std::array::from_fn(|slot| {
+    fn noise_grid(&self, pos: ChunkPos) -> NoiseGrid {
+        let sources: [NoiseSource; 9] = std::array::from_fn(|slot| {
             let other = neighbour(pos, slot);
-            match (self.biome_source(other), self.drafts.get(&other)) {
-                (Some(biomes), _) => biomes,
-                (None, Some(draft)) => draft.biome_copy(),
-                (None, None) => self.biome_copies[&other].clone(),
+            if let Some(lent) = self.lent_noise.source(other) {
+                return lent;
+            }
+            if let Some(draft) = self.drafts.get(&other) {
+                return match draft.raw.noise_biomes() {
+                    Some(grid) => NoiseSource::Grid(grid),
+                    None => NoiseSource::Raw(&draft.raw),
+                };
+            }
+            if let Some(proto) = self.protos.get(&other) {
+                return match proto.noise_biomes() {
+                    Some(sections) => NoiseSource::Sections(sections, proto.chunk.min_y),
+                    None => NoiseSource::Chunk(&proto.chunk),
+                };
+            }
+            match self.chunks.get(&other) {
+                Some(Slot::Loaded { chunk, .. }) => NoiseSource::Chunk(chunk),
+                None => panic!("the biomes step runs only once every neighbour has noise biomes"),
             }
         });
-        noise.biome_region(biomes)
+        let section_count = self.dimension_type.section_count();
+        NoiseGrid::gather([pos.0, pos.1], self.min_y() >> 4, section_count, |quart| {
+            let [x, _, z] = quart;
+            let slot = ((z >> 2) - pos.1 + 1) * 3 + (x >> 2) - pos.0 + 1;
+            sources[slot as usize].noise_biome(quart)
+        })
+    }
+
+    fn drop_noise_biomes(&mut self, pos: ChunkPos) {
+        if let Some(draft) = self.drafts.get_mut(&pos) {
+            draft.raw.set_noise_biomes(None);
+        } else if let Some(proto) = self.protos.get_mut(&pos) {
+            proto.drop_noise_biomes();
+        }
+    }
+
+    pub(in crate::world) fn persisted_status(&self, pos: ChunkPos) -> Option<ChunkStatus> {
+        self.drafts.get(&pos).map(|draft| draft.proto.status).or_else(|| self.protos.get(&pos).map(|proto| proto.status))
     }
 
     fn take_draft(&mut self, pos: ChunkPos) -> Option<Draft> {
-        if let Some(draft) = self.drafts.remove(&pos) {
-            return Some(draft);
-        }
-        let proto = self.protos.remove(&pos)?;
-        self.keep_biomes(pos, &proto);
-        Some(Draft::new(proto))
-    }
-
-    fn keep_biomes(&mut self, pos: ChunkPos, proto: &Proto) {
-        if proto.status >= ChunkStatus::Biomes && !self.biome_copies.contains_key(&pos) {
-            self.biome_copies.insert(pos, Draft::biomes_only(&proto.chunk));
-        }
+        let draft = match self.drafts.remove(&pos) {
+            Some(draft) => draft,
+            None => Draft::new(self.protos.remove(&pos)?),
+        };
+        self.lent_noise.lend_draft(pos, &draft, self.min_y(), self.dimension_type.section_count());
+        Some(draft)
     }
 
     fn region_source(&mut self, pos: ChunkPos) -> Option<(Source, bool)> {
         if let Some(draft) = self.drafts.remove(&pos) {
+            self.lent_noise.lend_draft(pos, &draft, self.min_y(), self.dimension_type.section_count());
             return Some((Source::Draft(Box::new(draft)), true));
         }
         if let Some(proto) = self.protos.remove(&pos) {
-            self.keep_biomes(pos, &proto);
+            self.lent_noise.lend_proto(pos, &proto, self.min_y(), self.dimension_type.section_count());
             self.lend_light(pos, &proto.chunk);
             return Some((Source::Proto(Box::new(proto)), true));
         }
@@ -284,18 +334,6 @@ impl Level {
             return None;
         };
         Some((Source::Proto(Box::new(Proto::from_full(Chunk::clone(chunk)))), false))
-    }
-
-    fn biome_source(&self, pos: ChunkPos) -> Option<ChunkBiomes> {
-        if self.drafts.contains_key(&pos) || (self.biome_copies.contains_key(&pos) && !self.protos.contains_key(&pos)) {
-            return None;
-        }
-        let chunk = match (self.protos.get(&pos), self.chunks.get(&pos)) {
-            (Some(proto), _) => &proto.chunk,
-            (None, Some(Slot::Loaded { chunk, .. })) => chunk.as_ref(),
-            (None, None) => return Some(ChunkBiomes::new(pos.0, pos.1, self.min_y(), self.dimension_type.height)),
-        };
-        Some(Draft::biomes_only(chunk))
     }
 
     pub(in crate::world) fn settle(&mut self, pos: ChunkPos) {
@@ -337,7 +375,10 @@ fn returned(draft: Draft) -> Returned {
     if draft.proto.status < ChunkStatus::InitializeLight {
         return Returned::Draft(Box::new(draft));
     }
-    let before = draft.proto.chunk.sections.clone();
+    let before: Vec<(usize, Section)> = (0..draft.raw.section_count())
+        .filter(|&index| draft.raw.section(index).written())
+        .map(|index| (index, draft.proto.chunk.sections[index].clone()))
+        .collect();
     let proto = draft.into_proto();
     let edits = light_edits(&before, &proto.chunk);
     Returned::Settled(Box::new(proto), edits)

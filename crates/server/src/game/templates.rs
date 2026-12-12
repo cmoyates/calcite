@@ -32,6 +32,7 @@ impl Game {
         let Some(entities) = self.shared.world.levels[level].place_template(id, position, placement, random) else {
             return false;
         };
+        self.add_worldgen_entities(level);
         self.spawn_template_entities(level, entities);
         true
     }
@@ -46,7 +47,7 @@ impl Game {
     fn capture_template_entities(&mut self, level: usize, id: &str, min: Pos, max: Pos) {
         let entities = self.template_entities(level, min, max);
         let templates = self.shared.world.templates.clone();
-        templates.lock().get_or_create(id).entities = entities;
+        templates.lock().set_entities(id, entities);
     }
 
     fn template_entities(&self, level: usize, min: Pos, max: Pos) -> Vec<TemplateEntity> {

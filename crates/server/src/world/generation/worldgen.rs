@@ -14,16 +14,18 @@ use calcite_structures::{Beardifier, Dimension, Piece, References, StructureStar
 
 use super::super::structure_commands::JigsawRequest;
 use calcite_worldgen::biome::{Checkerboard, biome_names};
+use calcite_worldgen::biome_manager::{obfuscate_seed, remembered_zoomed_quart};
 use calcite_worldgen::blending::{Blender, generate_border_ticks};
 use calcite_worldgen::context::ContextSampler;
 use calcite_worldgen::definition::settings;
+use calcite_worldgen::density_samplers::CornerSamplers;
 use calcite_worldgen::spawn_finder::find_spawn_position;
 use calcite_worldgen::debug::{BARRIER_HEIGHT, DEBUG_SHAPE, STATE_HEIGHT, debug_state};
 use calcite_worldgen::flat::FLAT_SHAPE;
 use calcite_worldgen::seeding::AnyRandom;
 use calcite_worldgen::feature::{Decorator, Region, RegionLight};
 use calcite_worldgen::{
-    Biome, BiomeRegion, BiomeSource, CarverBiomes, FlatTerrain, GeneratorShape, LastResult, NoiseGenerator, ParameterList, ProtoChunk, RandomState,
+    Biome, BiomeSource, CarverBiomes, FlatTerrain, GeneratorShape, LastResult, NoiseGenerator, ParameterList, ProtoChunk, RandomState,
 };
 
 const MULTI_NOISE: &str = "minecraft:multi_noise";
@@ -65,10 +67,12 @@ enum Terrain {
 
 pub struct Worldgen {
     seed: i64,
+    zoom_seed: i64,
     terrain: Terrain,
     decorator: Decorator,
     level_height: [i32; 2],
     structures: Option<OnceLock<StructureState>>,
+    corners: CornerSamplers,
     finalize: Finalize,
     create: CreateEntity,
 }
@@ -90,6 +94,14 @@ thread_local! {
     static CACHES: RefCell<HashMap<usize, (LastResult, CarverBiomes)>> = RefCell::new(HashMap::new());
 }
 
+fn terrain_shape(terrain: &Terrain) -> GeneratorShape {
+    match terrain {
+        Terrain::Noise(noise) => noise.generator.shape(),
+        Terrain::Flat(_) => FLAT_SHAPE,
+        Terrain::Debug(_) => DEBUG_SHAPE,
+    }
+}
+
 impl Worldgen {
     pub fn noise(setup: WorldgenSetup, noise: NoiseSetup) -> Result<Option<Worldgen>, String> {
         let settings_name = noise.settings;
@@ -106,7 +118,10 @@ impl Worldgen {
             _ => return Ok(None),
         };
         let decorator = Decorator::new(&source_of(&biomes));
-        let terrain = NoiseTerrain { state: RandomState::new(setup.seed, settings), generator: NoiseGenerator::new(settings), biomes };
+        let generator = NoiseGenerator::new(settings);
+        let [level_min_y, level_height] = setup.level_height;
+        let anchors = generator.shape().generation(level_min_y, level_height);
+        let terrain = NoiseTerrain { state: RandomState::for_level(setup.seed, settings, anchors), generator, biomes };
         Ok(Some(Worldgen::build(setup, Terrain::Noise(Box::new(terrain)), decorator)))
     }
 
@@ -129,12 +144,17 @@ impl Worldgen {
     }
 
     fn build(setup: WorldgenSetup, terrain: Terrain, decorator: Decorator) -> Worldgen {
+        let shape = terrain_shape(&terrain);
+        let [level_min_y, level_height] = setup.level_height;
+        let corners = CornerSamplers::new(setup.seed, shape.legacy_random_source, shape.generation(level_min_y, level_height));
         Worldgen {
             seed: setup.seed,
+            zoom_seed: obfuscate_seed(setup.seed),
             terrain,
             decorator,
             level_height: setup.level_height,
             structures: setup.generate_structures.then(OnceLock::new),
+            corners,
             finalize: setup.finalize,
             create: setup.create,
         }
@@ -155,11 +175,7 @@ impl Worldgen {
     }
 
     fn shape(&self) -> GeneratorShape {
-        match &self.terrain {
-            Terrain::Noise(noise) => noise.generator.shape(),
-            Terrain::Flat(_) => FLAT_SHAPE,
-            Terrain::Debug(_) => DEBUG_SHAPE,
-        }
+        terrain_shape(&self.terrain)
     }
 
     fn with_caches<T>(&self, level: usize, work: impl FnOnce(&mut LastResult, &mut CarverBiomes) -> T) -> T {
@@ -212,10 +228,10 @@ impl Worldgen {
         match &self.terrain {
             Terrain::Noise(noise) => {
                 let source = source_of(&noise.biomes);
-                work(&Dimension::noise(&noise.state, &noise.generator, &source, self.level_height))
+                work(&Dimension::noise(&noise.state, &noise.generator, &source, self.level_height).with_corners(&self.corners))
             }
-            Terrain::Flat(flat) => work(&Dimension::flat(&flat.terrain, self.level_height)),
-            Terrain::Debug(biome) => work(&Dimension::debug(*biome, self.level_height)),
+            Terrain::Flat(flat) => work(&Dimension::flat(&flat.terrain, self.level_height).with_corners(&self.corners)),
+            Terrain::Debug(biome) => work(&Dimension::debug(*biome, self.level_height).with_corners(&self.corners)),
         }
     }
 
@@ -291,26 +307,29 @@ impl Worldgen {
         }
     }
 
-    pub fn create_biomes(&self, level: usize, chunk: &mut ProtoChunk, blender: Option<&Blender>) {
+    pub fn zoom_seed(&self) -> i64 {
+        self.zoom_seed
+    }
+
+    pub fn uncached_biome(&self, level: usize, block: [i32; 3]) -> u32 {
+        self.noise_biome(level, remembered_zoomed_quart(block, self.zoom_seed))
+    }
+
+    pub fn create_noise_biomes(&self, level: usize, chunk: &mut ProtoChunk, blender: Option<&Blender>) {
         if let Some(noise) = self.noise_terrain() {
             let source = source_of(&noise.biomes);
-            self.with_caches(level, |last, _| source.create_blended_biomes(&noise.state, blender, chunk, last));
+            self.with_caches(level, |last, _| source.create_noise_biomes(&noise.state, blender, chunk, last));
         }
-        chunk.set_status(calcite_worldgen::ChunkStatus::Biomes);
     }
 
-    pub fn biome_region(&self, chunks: [calcite_worldgen::ChunkBiomes; 9]) -> BiomeRegion {
-        BiomeRegion::of(self.seed, chunks)
-    }
-
-    pub fn build_terrain(&self, level: usize, region: &BiomeRegion, (beardifier, blender): (&Beardifier, Option<&Blender>), chunk: &mut ProtoChunk) {
+    pub fn build_terrain(&self, level: usize, (beardifier, blender): (&Beardifier, Option<&Blender>), chunk: &mut ProtoChunk) {
         let Some(noise) = self.noise_terrain() else {
             return;
         };
         let source = source_of(&noise.biomes);
         self.with_caches(level, |last, carvers| {
             let hooks = (Some(beardifier as &dyn ContextSampler), blender);
-            noise.generator.build_blended_terrain(&noise.state, (region, &source), (last, carvers), hooks, chunk);
+            noise.generator.build_terrain(&noise.state, (&source, last, carvers), hooks, chunk);
         });
     }
 
@@ -326,6 +345,7 @@ impl Worldgen {
 
     pub fn decorate(
         &self,
+        level: usize,
         chunks: &mut [ProtoChunk],
         (references, light): (References, &dyn RegionLight),
         starts: &mut dyn StartStore,
@@ -341,7 +361,8 @@ impl Worldgen {
             return Vec::new();
         }
         let mut placer = ChunkPlacer::new(self.seed, references, starts, self.finalize.under(conditions));
-        let mut region = Region::new(self.seed, shape, chunks).with_light(light);
+        let uncached_biome = |block: [i32; 3]| self.uncached_biome(level, block) as Biome;
+        let mut region = Region::new(self.seed, shape, chunks).with_light(light).with_uncached_biome(&uncached_biome);
         self.decorator.decorate_with_structures(&mut region, &mut |step, region, random, seed| {
             placer.place_step(step, region, random, seed);
         });

@@ -70,7 +70,7 @@ impl Game {
 
     pub(super) fn credit_kill(&mut self, origin: ConnectionId, kill: &Kill, packets: oneshot::Sender<Vec<Vec<u8>>>) {
         let Some(killer) = self.player_by_profile(kill.killer) else {
-            self.credit_mob_killer(origin, kill);
+            self.credit_mob_killer(origin, kill, packets);
             return;
         };
         if killer == origin {
@@ -139,7 +139,7 @@ impl Game {
         self.loot_facts(crate::game::commands::Target::Player(id))
     }
 
-    fn credit_mob_killer(&mut self, origin: ConnectionId, kill: &Kill) {
+    fn credit_mob_killer(&mut self, origin: ConnectionId, kill: &Kill, packets: oneshot::Sender<Vec<Vec<u8>>>) {
         let Some(level) = self.player(origin).map(PlayListener::level_index) else {
             return;
         };
@@ -155,9 +155,9 @@ impl Game {
         };
         let facts = EntityFacts { dimension: Some(self.shared.world.levels[found].name.clone()), ..facts };
         let blow = self.full_blow(&kill.blow);
-        let mut others = Vec::new();
-        self.with_arena(origin, &mut others, |player, arena| player.trigger_kill(PlayerAdvancements::killed_by_entity, (facts, &blow), arena));
-        self.broadcast_from(origin, &others);
+        let mut reserved = Vec::new();
+        self.victim_reacts(origin, &mut reserved, |player, arena| player.trigger_kill(PlayerAdvancements::killed_by_entity, (facts, &blow), arena));
+        let _ = packets.send(reserved);
     }
 
     pub(in crate::game) fn player_by_profile(&self, uuid: u128) -> Option<ConnectionId> {

@@ -186,14 +186,14 @@ fn count_structures(chunk: &Compound, [starts, referencing]: &mut [usize; 2]) {
 }
 
 fn generated_view(mut chunk: Compound, view: View) -> Compound {
-    let status = chunk.string("Status").unwrap_or_default();
+    let status = chunk.string("status").unwrap_or_default();
     if EXACT_STATUSES.contains(&status) {
         return chunk;
     }
     let blocks = view == View::Decorated && DECORATED_STATUSES.contains(&status);
     let mut kept = Compound::new();
     let decorated: &[&str] = if blocks { &["block_entities"] } else { &[] };
-    for &key in ["Status", "xPos", "yPos", "zPos", "structures"].iter().chain(decorated) {
+    for &key in ["status", "xPos", "yPos", "zPos", "structures"].iter().chain(decorated) {
         if let Some(value) = chunk.get(key) {
             kept.insert(key.to_owned(), value.clone());
         }
@@ -262,6 +262,15 @@ fn normalized(read: Result<Option<Compound>, String>) -> Result<Option<Compound>
             for key in MASKED {
                 if chunk.get(key).is_some() {
                     chunk.insert(key.to_owned(), Tag::Long(0));
+                }
+            }
+            // A pending fluid tick saves its remaining delay, and vanilla's first save of a freshly loaded chunk waits
+            // for a tick with spare wall-clock time (haveTime), so the delay differs between vanilla runs.
+            if let Some(Tag::List(ticks)) = chunk.get_mut("fluid_ticks") {
+                for tick in ticks.iter_mut() {
+                    if let Tag::Compound(tick) = tick {
+                        tick.insert("t".to_owned(), Tag::Int(0));
+                    }
                 }
             }
             let below_world = chunk.int("yPos").map(|y| y - 1);

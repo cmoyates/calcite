@@ -42,7 +42,7 @@ impl Game {
             return;
         };
         let sound = frame::add_item_sound(entity);
-        self.play_footstep(level, &Footstep { sound, volume: 1.0, pitch: 1.0, position }, NEUTRAL, None);
+        self.play_footstep(level, &Footstep { sound: sound.into(), volume: 1.0, pitch: 1.0, position }, NEUTRAL, None);
     }
 
     pub(in crate::game) fn hurt_frame(&mut self, level: usize, id: i32, source: &DamageSource) -> Option<bool> {
@@ -88,7 +88,7 @@ impl Game {
         };
         let at = (request.hit.direction.relative(request.hit.pos), request.hit.direction);
         let candidate = hanging::candidate(kind, at, &held, (&self.shared.world, level), &self.entities[level]);
-        EntityPlan { on_walls_only: hanging::walls_only(kind), candidate, placed: None, hatched_at: None }
+        EntityPlan { on_walls_only: hanging::walls_only(kind), candidate, placed: None, hatched_at: None, blocked: false }
     }
 
     pub(in crate::game) fn hang(&mut self, level: usize, placer: ConnectionId, entity: Entity) {

@@ -10,7 +10,7 @@ use super::{Game, send, translatable};
 use calcite_protocol::play;
 use crate::log;
 use crate::nbt_strings;
-use crate::messages::Command;
+use crate::messages::ConnectionId;
 use crate::log::SERVER_THREAD;
 use crate::world::saved_reads::{MINECRAFT, load_saved, read_saved};
 use crate::world::{ChunkSave, World};
@@ -198,16 +198,22 @@ impl Game {
         log::info("Stopping server");
         log::info("Saving players");
         self.no_save = false;
+        self.add_all_worldgen_entities();
         self.save_all(true, true);
-        for (id, _) in self.in_game() {
-            let reason = translatable("multiplayer.disconnect.server_shutdown");
-            let _ = self.peers[&id].commands.send(Command::Disconnect(reason));
-        }
+        self.disconnect_for_shutdown();
         log::info("Saving worlds");
         self.shared.world.save_protos();
         self.log_level_saves();
         self.save_chunks(ChunkSave::Closing, true);
         self.shared.world.close_chunk_writer();
+    }
+
+    fn disconnect_for_shutdown(&mut self) {
+        let leaving: Vec<ConnectionId> = self.in_game().map(|(id, _)| id).collect();
+        for id in leaving {
+            self.disconnect(id, translatable("multiplayer.disconnect.server_shutdown"));
+            self.finish_closing(id);
+        }
     }
 
     pub(super) fn stop_after_worker_crash(&mut self, trace: &str) {
@@ -217,10 +223,7 @@ impl Game {
         for (_, player) in self.in_game() {
             self.save_player(player);
         }
-        for (id, _) in self.in_game() {
-            let reason = translatable("multiplayer.disconnect.server_shutdown");
-            let _ = self.peers[&id].commands.send(Command::Disconnect(reason));
-        }
+        self.disconnect_for_shutdown();
         log::info("Saving worlds");
         log::error(&format!("Exception stopping the server\n{trace}"));
     }

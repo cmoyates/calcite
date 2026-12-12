@@ -70,7 +70,8 @@ pub fn loot_facts(entity: &Entity, level: &Level) -> EntityFacts {
     };
     let sheared = matches!(mob.kind, MobKind::Sheep(_)).then(|| super::sheep::sheared(&entity.data));
     let raider = super::raider::raider(mob).map(|raider| (super::raider::has_raid(raider, entity.body.block_position(), level), super::raider::is_captain(raider, mob)));
-    EntityFacts {
+    let mut facts = EntityFacts {
+        dimension: Some(level.name.clone()),
         baby: mob.baby(),
         mainhand: worn(EquipmentSlot::MainHand),
         head: worn(EquipmentSlot::Head),
@@ -85,7 +86,11 @@ pub fn loot_facts(entity: &Entity, level: &Level) -> EntityFacts {
         effects: mob.living.effects.loot_facts(),
         cube_size: super::hostile::cube_size(mob),
         ..plain_facts(entity)
+    };
+    if let Some(parts) = &entity.own_parts {
+        parts.complete(&mut facts);
     }
+    facts
 }
 
 fn class_name(kind: &MobKind) -> &'static str {
@@ -239,7 +244,7 @@ pub fn death_event(entity: &mut Entity, lethal: Option<&DamageSource>, place: &P
     (Effect::GameEvent(died, position, Context::dying(source, dying)), heard)
 }
 
-pub fn catalyst_dying(entity: &mut Entity, lethal: Option<&DamageSource>, place: &Place, heard: bool) -> Dying {
+fn catalyst_dying(entity: &mut Entity, lethal: Option<&DamageSource>, place: &Place, heard: bool) -> Dying {
     let game_time = place.world.levels[place.level].game_time();
     let combat = &mob_mut(&mut entity.behavior).combat;
     let killer = combat.hurt_by_mob.map(|hurt| hurt.uuid);

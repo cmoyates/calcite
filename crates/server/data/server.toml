@@ -26,8 +26,6 @@ min-autosave-ticks = 100
 [login]
 # A client still logging in after this many ticks is disconnected (MAX_TICKS_BEFORE_LOGIN).
 max-ticks = 600
-# Size of the RSA key pair made at startup for online-mode logins (Crypt.generateKeyPair).
-key-bits = 1024
 
 [services]
 # Where Mojang's services are listed, for MINECRAFT_API_ENV=prod (the default) and =staging
@@ -171,6 +169,31 @@ game-download = "Downloading the official {version} server from Mojang"
 # Logged when the game files can't be read or downloaded, followed by the reason.
 game-files-failed = "Failed to get the vanilla game files"
 
+[performance]
+# How much of the computer Calcite may use for work outside the game tick, which always runs at full
+# speed. `file` in the server folder holds the choice; the settings window writes it, and a server
+# without it runs at maximum. `header` starts that file. Shares are percentages from min-share to
+# 100 that the settings window moves in steps of `step`: new terrain caps how many worker threads
+# generate at once, saved world how many parse chunks read from disk, and saving rests the chunk IO
+# thread between writes so it writes for that share of the time.
+file = "calcite.toml"
+header = [
+  "How much of this computer Calcite may use for work outside the game tick. The game itself always",
+  "runs at full speed; these only slow work done in the background.",
+  "mode: maximum, balanced, saver or custom. The percentages under [custom] apply with custom.",
+  "new-terrain: creating chunks that never existed. Lower: new terrain appears more slowly while exploring.",
+  "saved-world: reading chunks saved on disk. Lower: places you return to take longer to appear.",
+  "saving: writing the world to disk. Lower: saves take longer to finish, without load spikes.",
+  "compression: packing chunks before they are written. Lower: saving uses less CPU, region files take more space.",
+]
+min-share = 25
+step = 5
+# Deflate levels of region files at min-share and at 100%; vanilla writes level 6.
+compression-levels = [1, 6]
+maximum = { new-terrain = 100, saved-world = 100, saving = 100, compression = 100 }
+balanced = { new-terrain = 50, saved-world = 75, saving = 50, compression = 100 }
+saver = { new-terrain = 25, saved-world = 50, saving = 25, compression = 100 }
+
 [gui]
 # The window shown without nogui when a display is present (MinecraftServerGui, in Calcite's own
 # look): its titles, before and after closing it has asked the server to stop, and its starting
@@ -266,6 +289,20 @@ confirm-actions = "Ask again before kick, ban and stop"
 text-size = "Text size"
 text-size-value = "{percent}%"
 close = "Close"
+performance = "Performance"
+mode-maximum = "Maximum"
+mode-balanced = "Balanced"
+mode-saver = "Saver"
+mode-custom = "Custom"
+share-value = "{percent}%"
+new-terrain = "New terrain"
+new-terrain-effect = "Lower: new terrain appears more slowly while exploring."
+saved-world = "Saved world"
+saved-world-effect = "Lower: places you return to take longer to appear."
+saving = "Saving"
+saving-effect = "Lower: saves take longer to finish, without load spikes."
+compression = "Compression"
+compression-effect = "Lower: saving uses less CPU, region files take more space."
 
 [gui.layout]
 # Sizes in pixels: the side column, the gap between and padding inside the cards, their corner
@@ -500,6 +537,7 @@ comments = [
 #   removed    An old key that vanilla reads once and deletes from the file.
 [properties]
 accepts-transfers = { kind = "bool", default = false }
+allowed-connection-ids = { kind = "text", default = "" }
 allow-flight = { kind = "bool", default = false }
 announce-player-achievements = { kind = "removed" }
 broadcast-console-to-ops = { kind = "bool", default = true }
@@ -510,6 +548,7 @@ command-spam-threshold-seconds = { kind = "int", default = 10 }
 difficulty = { kind = "enum", names = ["peaceful", "easy", "normal", "hard"], out-of-range = "wrap", default = "easy" }
 enable-code-of-conduct = { kind = "bool", default = false }
 enable-jmx-monitoring = { kind = "bool", default = false }
+enable-legacy-status = { kind = "bool", default = true }
 enable-query = { kind = "bool", default = false }
 enable-rcon = { kind = "bool", default = false }
 enable-status = { kind = "bool", default = true }
@@ -525,6 +564,7 @@ hardcore = { kind = "bool", default = false }
 hide-online-players = { kind = "bool", default = false }
 initial-disabled-packs = { kind = "text", default = "" }
 initial-enabled-packs = { kind = "text", default = "vanilla" }
+key-rotation-period-seconds = { kind = "int", default = 60 }
 level-name = { kind = "text", default = "world" }
 level-seed = { kind = "text", default = "" }
 level-type = { kind = "lowercase", default = "minecraft:normal" }
@@ -563,6 +603,7 @@ server-ip = { kind = "text", default = "" }
 server-port = { kind = "int", default = 25565 }
 simulation-distance = { kind = "int", default = 10 }
 spawn-protection = { kind = "int", default = 16 }
+status-contact-details = { kind = "text", default = "" }
 status-heartbeat-interval = { kind = "int", default = 0 }
 sync-chunk-writes = { kind = "bool", default = true }
 text-filtering-config = { kind = "text", default = "" }

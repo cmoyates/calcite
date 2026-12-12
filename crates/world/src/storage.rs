@@ -3,7 +3,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 
-use calcite_anvil::{Compression, HeaderProblem, RegionError, RegionFile};
+use calcite_anvil::{Compression, DEFAULT_DEFLATE_LEVEL, ExternalWrite, HeaderProblem, RegionError, RegionFile};
 use calcite_nbt::{Accounter, Compound, Oversized, read_named, write_named};
 
 const MAX_OPEN_REGIONS: usize = 256;
@@ -37,7 +37,9 @@ pub struct ChunkStorage {
     open: HashMap<(i32, i32), RegionFile>,
     header_problems: Option<Vec<(PathBuf, HeaderProblem)>>,
     oversized: Vec<Oversized>,
+    external_writes: Vec<ExternalWrite>,
     mixed_streams: bool,
+    deflate_level: u8,
 }
 
 pub enum ReadFailure {
@@ -52,7 +54,9 @@ impl ChunkStorage {
             open: HashMap::new(),
             header_problems: None,
             oversized: Vec::new(),
+            external_writes: Vec::new(),
             mixed_streams: false,
+            deflate_level: DEFAULT_DEFLATE_LEVEL,
         }
     }
 
@@ -62,8 +66,14 @@ impl ChunkStorage {
             open: HashMap::new(),
             header_problems: Some(Vec::new()),
             oversized: Vec::new(),
+            external_writes: Vec::new(),
             mixed_streams: false,
+            deflate_level: DEFAULT_DEFLATE_LEVEL,
         }
+    }
+
+    pub fn set_deflate_level(&mut self, level: u8) {
+        self.deflate_level = level;
     }
 
     pub fn read(&mut self, x: i32, z: i32) -> Result<Option<Compound>, String> {
@@ -99,6 +109,10 @@ impl ChunkStorage {
         std::mem::take(&mut self.mixed_streams)
     }
 
+    pub fn take_external_writes(&mut self) -> Vec<ExternalWrite> {
+        std::mem::take(&mut self.external_writes)
+    }
+
     pub fn take_header_problems(&mut self) -> Vec<(PathBuf, HeaderProblem)> {
         self.header_problems.as_mut().map(std::mem::take).unwrap_or_default()
     }
@@ -106,9 +120,13 @@ impl ChunkStorage {
     pub fn write(&mut self, x: i32, z: i32, chunk: &Compound) -> Result<(), String> {
         let mut bytes = Vec::new();
         self.oversized.extend(write_named(chunk, &mut bytes));
+        let deflate_level = self.deflate_level;
         let region = self.region(x, z, true)?.expect("created on demand");
-        region.write_chunk(x, z, &bytes).map_err(|error| error.to_string())?;
-        synced(region)
+        let written = region.write_chunk_at(x, z, &bytes, deflate_level).map_err(|error| error.to_string());
+        let external = region.take_external_writes();
+        let result = written.and_then(|()| synced(region));
+        self.external_writes.extend(external);
+        result
     }
 
     pub fn clear(&mut self, x: i32, z: i32) -> Result<(), String> {
@@ -140,7 +158,7 @@ impl ChunkStorage {
                 self.open.clear();
             }
             fs::create_dir_all(&self.dir).map_err(|error| format!("{}: {error}", self.dir.display()))?;
-            let (region, problems) = RegionFile::open(&path, selected_compression())
+            let (region, problems) = RegionFile::open_synced(&path, selected_compression(), SYNC_WRITES.load(Ordering::Relaxed))
                 .map_err(|error| format!("{}: {error}", path.display()))?;
             self.note_problems(&path, problems);
             self.open.insert(key, region);
@@ -155,8 +173,9 @@ impl ChunkStorage {
     }
 }
 
+/// On Unix a synced region file was opened O_DSYNC (vanilla's DSYNC channel): its writes are already durable.
 fn synced(region: &RegionFile) -> Result<(), String> {
-    if SYNC_WRITES.load(Ordering::Relaxed) {
+    if cfg!(not(unix)) && SYNC_WRITES.load(Ordering::Relaxed) {
         region.sync_data().map_err(|error| error.to_string())?;
     }
     Ok(())

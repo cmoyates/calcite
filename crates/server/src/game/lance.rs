@@ -4,7 +4,7 @@ use calcite_physics::CollisionContext;
 use super::Game;
 use super::entities::mob;
 use super::entities::projectile::{Candidate, clip_including_border, hits_on_path};
-use super::entities::{Member, arrow_airspace};
+use super::entities::{Behavior, Member, lance_airspace};
 use super::play::AttackRange;
 use super::play::body::view_vector;
 use crate::physics::Aabb;
@@ -82,8 +82,12 @@ impl Game {
             .find(|&connection| self.player(connection).is_some_and(|player| player.controlled_vehicle(store) == Some(id)))
     }
 
-    pub(super) fn root_of(&self, level: usize, member: Member) -> Member {
+    fn graph_root(&self, level: usize, member: Member) -> Member {
         let store = &self.entities[level];
+        let member = match member {
+            Member::Entity(id) => Member::Entity(store.part_owner(id).unwrap_or(id)),
+            player => player,
+        };
         let vehicle = match member {
             Member::Player(connection) => self.player(connection).and_then(|player| player.vehicle()),
             Member::Entity(id) => store.get(id).and_then(|entity| entity.vehicle),
@@ -118,18 +122,21 @@ impl Game {
         let start = Aabb::new(from.map(|axis| axis - half), from.map(|axis| axis + half));
         let search = start.expand_towards([0, 1, 2].map(|axis| to[axis] - from[axis])).inflate([SEARCH_REACH; 3]);
         let marks = self.player_marks(level);
-        let airspace = arrow_airspace(world, &self.entities[level], &marks);
-        let root = self.root_of(level, lance.jabber);
+        let airspace = lance_airspace(world, &self.entities[level], &marks);
+        let root = self.graph_root(level, lance.jabber);
         let can_hit = |candidate: &Candidate<Member>| {
             let target = candidate.struck.target;
             target != lance.jabber
                 && match target {
                     Member::Entity(id) => {
                         let store = &self.entities[level];
-                        let piercable = store.get(id).map_or_else(|| store.part_owner(id).is_some(), |entity| !mob::invulnerable_to_piercing_weapon(entity));
-                        piercable && self.root_of(level, target) != root
+                        match store.get(id) {
+                            Some(entity) if matches!(entity.behavior, Behavior::Interaction(_)) => !mob::invulnerable_to_piercing_weapon(entity),
+                            Some(entity) => !mob::invulnerable_to_piercing_weapon(entity) && self.graph_root(level, target) != root,
+                            None => store.part_owner(id).is_some() && self.graph_root(level, target) != root,
+                        }
                     }
-                    Member::Player(connection) => self.piercable_player(lance, connection) && self.root_of(level, target) != root,
+                    Member::Player(connection) => self.piercable_player(lance, connection) && self.graph_root(level, target) != root,
                 }
         };
         hits_on_path(&airspace, (from, to), &search, lance.margin, &lance.context, true, can_hit).into_iter().map(|hit| hit.struck.target).collect()

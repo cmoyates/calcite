@@ -1,9 +1,10 @@
+use calcite_math::JavaFloat;
 use calcite_data::BlockState;
 
 use crate::game::entities::Entities;
 use crate::game::entity_collisions::no_hard_collision;
 use crate::physics::{Aabb, Dimensions, Fluids, no_collision, no_entity_collision};
-use crate::world::interaction::has_tag;
+use crate::world::interaction::{has_tag, hits_border};
 use crate::world::{Level, World};
 
 pub const ATTEMPTS: usize = 16;
@@ -56,7 +57,7 @@ pub fn random_target(level: &Level, position: [f64; 3], draw: [f64; 3], diameter
     let top = f64::from(level.min_y() + level.dimension_type.logical_height - 1);
     let [x, y, z] = position;
     let spread = f64::from(diameter);
-    [x + (draw[0] - 0.5) * spread, (y + (draw[1] - 0.5) * spread).clamp(min_y, top), z + (draw[2] - 0.5) * spread]
+    [x + (draw[0] - 0.5) * spread, (y + (draw[1] - 0.5) * spread).java_clamp(min_y, top), z + (draw[2] - 0.5) * spread]
 }
 
 pub fn find_landing(destination: &Destination, [xx, yy, zz]: [f64; 3], invalid: impl Fn(BlockState) -> bool) -> Option<[f64; 3]> {
@@ -86,7 +87,11 @@ fn is_free(destination: &Destination, target: [f64; 3], invalid: &impl Fn(BlockS
     let area = destination.size.area(target);
     let liquid = |state: BlockState| !state.fluid().is_empty();
     let hard = destination.hard.free(&area);
-    no_collision(destination.world, destination.level, area, Fluids::Pass) && hard && !any_block(level, &area, liquid) && !any_block(level, &area, invalid)
+    no_collision(destination.world, destination.level, area, Fluids::Pass)
+        && hard
+        && !hits_border(&level.border, target, &area)
+        && !any_block(level, &area, liquid)
+        && !any_block(level, &area, invalid)
 }
 
 fn any_block(level: &Level, area: &Aabb, test: impl Fn(BlockState) -> bool) -> bool {

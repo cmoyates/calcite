@@ -9,6 +9,9 @@ publish.workspace = true
 flate2.workspace = true
 libdeflater.workspace = true
 
+[target.'cfg(unix)'.dependencies]
+rustix.workspace = true
+
 [dev-dependencies]
 calcite-nbt.workspace = true
 calcite-parity.workspace = true

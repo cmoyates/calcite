@@ -1,4 +1,5 @@
 use crate::codecs::biome::{BIOME, BIOME_NETWORK};
+use crate::codecs::feature_domain::validate_biomes;
 use crate::codecs::carvers::CARVER_DIRECT;
 use crate::codecs::features::{FEATURE_DIRECT, PLACED_FEATURE_DIRECT};
 use crate::codecs::pools::TEMPLATE_POOL_DIRECT;
@@ -6,7 +7,9 @@ use crate::codecs::presets::{FLAT_PRESET_DIRECT, LEVEL_STEM, PARAMETER_LIST_DIRE
 use crate::codecs::processors::PROCESSOR_LIST_DIRECT;
 use crate::codecs::structure_sets::STRUCTURE_SET_DIRECT;
 use crate::codecs::structures::STRUCTURE_DIRECT;
+use crate::codecs::block_sound_set::BLOCK_SOUND_SET;
 use crate::codecs::block_transformer::BLOCK_TRANSFORMER;
+use crate::codecs::dispense_behavior::DISPENSE_BEHAVIOR;
 use crate::codecs::dialog::DIALOG_DIRECT;
 use crate::codecs::enchantment::ENCHANTMENT;
 use crate::codecs::enchantment_providers::ENCHANTMENT_PROVIDER;
@@ -25,13 +28,13 @@ use crate::codecs::trial_spawner::TRIAL_SPAWNER_CONFIG;
 use crate::codecs::timeline::{TIMELINE, TIMELINE_NETWORK, validate_timelines};
 use crate::codecs::variants::*;
 use crate::codecs::simple::{BANNER_PATTERN, DECORATED_POT_PATTERN, INSTRUMENT, JUKEBOX_SONG, PAINTING_VARIANT, TRIM_MATERIAL, TRIM_PATTERN, WORLD_CLOCK};
-use crate::load::{LoadError, LoadedRegistry};
+use crate::load::{LoadError, LoadedRegistry, Validation};
 use crate::schema::Schema;
 
 pub enum Validator {
     None,
     NonEmpty,
-    Custom(fn(&LoadedRegistry) -> Vec<LoadError>),
+    Custom(fn(&LoadedRegistry, &Validation) -> Vec<LoadError>),
 }
 
 pub struct RegistryData {
@@ -58,8 +61,8 @@ const fn sounds(name: &'static str, element: &'static Schema) -> RegistryData {
     RegistryData { name, element, network: None, validator: Validator::NonEmpty, synced: true }
 }
 
-pub static WORLD_REGISTRIES: [RegistryData; 52] = [
-    RegistryData { name: "minecraft:worldgen/biome", element: &BIOME, network: Some(&BIOME_NETWORK), validator: Validator::None, synced: true },
+pub static WORLD_REGISTRIES: [RegistryData; 54] = [
+    RegistryData { name: "minecraft:worldgen/biome", element: &BIOME, network: Some(&BIOME_NETWORK), validator: Validator::Custom(validate_biomes), synced: true },
     ported("minecraft:chat_type", &CHAT_TYPE),
     ported("minecraft:trim_pattern", &TRIM_PATTERN),
     ported("minecraft:trim_material", &TRIM_MATERIAL),
@@ -70,10 +73,10 @@ pub static WORLD_REGISTRIES: [RegistryData; 52] = [
     variant("minecraft:frog_variant", &FROG_VARIANT, &FROG_VARIANT_NETWORK),
     variant("minecraft:cat_variant", &CAT_VARIANT, &CAT_VARIANT_NETWORK),
     sounds("minecraft:cat_sound_variant", &CAT_SOUND_VARIANT),
-    sounds("minecraft:cow_sound_variant", &COW_SOUND_VARIANT),
     variant("minecraft:cow_variant", &COW_VARIANT, &COW_VARIANT_NETWORK),
-    sounds("minecraft:chicken_sound_variant", &CHICKEN_SOUND_VARIANT),
+    sounds("minecraft:cow_sound_variant", &COW_SOUND_VARIANT),
     variant("minecraft:chicken_variant", &PIG_VARIANT, &PIG_VARIANT_NETWORK),
+    sounds("minecraft:chicken_sound_variant", &CHICKEN_SOUND_VARIANT),
     variant("minecraft:zombie_nautilus_variant", &ZOMBIE_NAUTILUS_VARIANT, &ZOMBIE_NAUTILUS_VARIANT_NETWORK),
     RegistryData { validator: Validator::NonEmpty, ..ported("minecraft:painting_variant", &PAINTING_VARIANT) },
     ported("minecraft:sulfur_cube_archetype", &SULFUR_CUBE_ARCHETYPE),
@@ -94,6 +97,8 @@ pub static WORLD_REGISTRIES: [RegistryData; 52] = [
     ported("minecraft:decorated_pot_pattern", &DECORATED_POT_PATTERN),
     ported("minecraft:block_transformer", &BLOCK_TRANSFORMER),
     ported("minecraft:worldgen/block_state_provider", &STATE_PROVIDER),
+    ported("minecraft:block_sound_set", &BLOCK_SOUND_SET),
+    ported("minecraft:dispense_behavior", &DISPENSE_BEHAVIOR),
     RegistryData { synced: false, ..ported("minecraft:trial_spawner", &TRIAL_SPAWNER_CONFIG) },
     unsynced("minecraft:worldgen/noise_settings", &NOISE_SETTINGS),
     unsynced("minecraft:worldgen/noise", &NOISE_PARAMETERS),

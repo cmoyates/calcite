@@ -20,6 +20,7 @@ pub struct Config {
     pub play: Play,
     pub tracking: Tracking,
     pub files: Files,
+    pub performance: crate::performance::PerformanceSettings,
     pub gui: crate::gui::GuiSettings,
     pub crash_report: crate::crash_report::CrashReports,
     pub profile_report: ReportType,
@@ -49,7 +50,6 @@ pub struct Game {
 #[serde(rename_all = "kebab-case", deny_unknown_fields)]
 pub struct Login {
     pub max_ticks: u32,
-    pub key_bits: usize,
 }
 
 #[derive(Deserialize)]
@@ -246,6 +246,7 @@ impl Config {
         if self.network.io_threads == 0 {
             return Err("io-threads must be above 0".to_owned());
         }
+        self.performance.validate()?;
         self.gui.validate()?;
         if self.game.tick_millis == 0 {
             return Err("tick-millis must be above 0".to_owned());

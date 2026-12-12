@@ -3,6 +3,7 @@ use calcite_items::{ItemStack, Patch};
 use calcite_loot::EntityParams;
 use calcite_random::RandomSource;
 
+use super::drop::spawnable;
 use super::mob::{self, Shearing, Shorn};
 use crate::game::Game;
 use crate::world::blocks::UPDATE_ALL;
@@ -38,10 +39,10 @@ impl Game {
         };
         for drop in drops {
             match shearing.shorn {
-                Shorn::Dropped(offset) => self.drop_shorn(level, drop, [x, y + offset, z], PICKUP_DELAY),
+                Shorn::Dropped(offset) => self.spawn_at_location(level, drop, [x, y + offset, z]),
                 Shorn::Atop(height) => {
                     for _ in 0..drop.count {
-                        self.drop_shorn(level, drop.copy_with_count(1), [x, y + height, z], NO_PICKUP_DELAY);
+                        self.drop_shorn(level, drop.copy_with_count(1), [x, y + height, z]);
                     }
                 }
                 Shorn::Lifted => {
@@ -56,13 +57,16 @@ impl Game {
         }
     }
 
-    fn drop_shorn(&mut self, level: usize, stack: ItemStack, at: [f64; 3], pickup_delay: i32) {
-        if let Some(item) = item_entity(&self.shared, at, None, stack, pickup_delay) {
+    fn drop_shorn(&mut self, level: usize, stack: ItemStack, at: [f64; 3]) {
+        if let Some(item) = item_entity(&self.shared, at, None, stack, NO_PICKUP_DELAY) {
             self.spawn_entity(level, item);
         }
     }
 
     fn lift_shorn(&mut self, level: usize, id: i32, single: ItemStack, at: [f64; 3]) {
+        if !spawnable(&single) {
+            return;
+        }
         let Some(item) = item_entity(&self.shared, at, None, single, PICKUP_DELAY) else {
             return;
         };
@@ -100,7 +104,9 @@ impl Game {
     }
 
     pub(super) fn lay_turtle_egg(&mut self, level: usize, id: i32, laid: &mob::LaidEgg) {
-        self.play_footstep(level, &laid.sound, BLOCKS, None);
+        if let Some(sound) = &laid.sound {
+            self.play_footstep(level, sound, BLOCKS, None);
+        }
         let egg = Block::from_name(TURTLE_EGG).expect("turtle eggs are vanilla blocks").default_state();
         let state = with(egg, EGGS, &laid.eggs.to_string());
         let source = self.entities[level].get(id).map(super::vibration_source);
@@ -215,7 +221,7 @@ impl Game {
         }
         self.spawn_golem_if_needed(level, id, GOSSIP_GOLEM_VILLAGERS);
         if learned {
-            self.reprice_for_trader(level, id, None);
+            self.reprice_villager(level, id, None);
         }
     }
 
@@ -244,7 +250,7 @@ impl Game {
             });
             if sees && let Some(entity) = self.entities[level].get_mut(id) {
                 mob::learn_murder(entity, witnessed.murderer);
-                self.reprice_for_trader(level, id, Some(witnessed.murderer));
+                self.reprice_villager(level, id, Some(witnessed.murderer));
             }
         }
     }

@@ -70,7 +70,6 @@ pub(crate) fn item_named(name: &str) -> u32 {
 }
 
 pub struct LevelBlocks {
-    debug: bool,
     updater: Updater,
     changes: Changes,
     effects: Vec<Effect>,
@@ -80,9 +79,8 @@ pub struct LevelBlocks {
 }
 
 impl LevelBlocks {
-    pub fn new(debug: bool) -> LevelBlocks {
+    pub fn new() -> LevelBlocks {
         LevelBlocks {
-            debug,
             updater: Updater::default(),
             changes: Changes::default(),
             effects: Vec::new(),
@@ -115,10 +113,6 @@ impl LevelBlocks {
 }
 
 impl Level {
-    pub fn is_debug(&self) -> bool {
-        self.blocks.debug
-    }
-
     pub fn min_y(&self) -> i32 {
         self.dimension_type.min_y
     }
@@ -265,7 +259,7 @@ impl Level {
     }
 
     pub fn set_block_limited(&mut self, pos: Pos, state: BlockState, flags: u32, limit: i32) -> bool {
-        if !self.is_in_valid_bounds(pos) || self.is_debug() {
+        if !self.is_in_valid_bounds(pos) {
             return false;
         }
         let chunk = (pos[0] >> 4, pos[2] >> 4);
@@ -414,21 +408,37 @@ impl Level {
     }
 
     pub fn update_neighbour_for_output_signal(&mut self, pos: Pos, block: Block) {
+        let quiet = self.no_comparators_beside(pos);
+        self.update_output_signal_neighbours(pos, block, quiet);
+    }
+
+    pub(in crate::world) fn update_output_signal_neighbours(&mut self, pos: Pos, block: Block, quiet: bool) {
+        let own = (pos[0] >> 4, pos[2] >> 4);
         for direction in HORIZONTAL {
             let beside = direction.relative(pos);
+            let behind = direction.relative(beside);
+            if quiet && (behind[0] >> 4, behind[2] >> 4) == own && self.chunk_reads.knows(own) {
+                continue;
+            }
             let Some(state) = self.loaded_block(beside) else {
                 continue;
             };
             if state.block() == *COMPARATOR {
                 self.neighbor_changed(state, beside, block);
             } else if self.redstone_conductor(state, beside) {
-                let behind = direction.relative(beside);
                 let state = self.block(behind);
                 if state.block() == *COMPARATOR {
                     self.neighbor_changed(state, behind, block);
                 }
             }
         }
+    }
+
+    fn no_comparators_beside(&self, pos: Pos) -> bool {
+        let Some(Slot::Loaded { chunk, .. }) = self.chunks.get(&(pos[0] >> 4, pos[2] >> 4)) else {
+            return false;
+        };
+        no_comparators_at(chunk, pos[1])
     }
 
     pub fn send_block_updated(&mut self, pos: Pos) {
@@ -447,14 +457,14 @@ impl Level {
         });
     }
 
-    pub fn play_sound(&mut self, event: u32, pos: Pos, volume: f32, pitch: f32) {
+    pub fn play_sound(&mut self, event: impl Into<calcite_data::SoundEvent>, pos: Pos, volume: f32, pitch: f32) {
         self.play_sound_at(event, block_center(pos), volume, pitch, false);
     }
 
-    pub fn play_sound_at(&mut self, event: u32, position: [f64; 3], volume: f32, pitch: f32, from_actor: bool) {
+    pub fn play_sound_at(&mut self, event: impl Into<calcite_data::SoundEvent>, position: [f64; 3], volume: f32, pitch: f32, from_actor: bool) {
         let seed = self.sound_seeds.borrow_mut().next_long();
         self.blocks.effects.push(Effect::Sound {
-            event,
+            event: event.into(),
             position,
             volume,
             pitch,
@@ -462,4 +472,8 @@ impl Level {
             from_actor,
         });
     }
+}
+
+pub(in crate::world) fn no_comparators_at(chunk: &Chunk, y: i32) -> bool {
+    usize::try_from((y - chunk.min_y) >> 4).ok().and_then(|index| chunk.sections.get(index)).is_some_and(|section| !section.has_comparators())
 }

@@ -1,7 +1,9 @@
 use calcite_data::BlockState;
 
-use crate::chunk::{Chunk, HeightmapKind, Section, biome_registry, weights};
+use crate::chunk::{Chunk, HeightmapKind, Section, biome_registry, state as state_of, weights};
 use crate::container::{Container, Kind, Palette, ceil_log2};
+
+const LAYER_BLOCKS: u16 = 256;
 
 
 impl Section {
@@ -11,44 +13,61 @@ impl Section {
         let old = self
             .blocks
             .get_and_set(Kind::Blocks, global_bits, index, u32::from(state.id()));
-        let old = u16::try_from(old).ok().and_then(BlockState::from_id).unwrap_or(BlockState::AIR);
-        let [non_air, fluids, ticking_blocks, ticking_fluids, odd_shapes, inside_effects] = weights(old);
+        let old = state_of(old);
+        let [non_air, fluids, ticking_blocks, ticking_fluids, odd_shapes, inside_effects, comparators] = weights(old);
         self.non_air -= non_air;
         self.fluids -= fluids;
         self.ticking_blocks -= ticking_blocks;
         self.ticking_fluids -= ticking_fluids;
         self.odd_shapes -= odd_shapes;
         self.inside_effects -= inside_effects;
-        let [non_air, fluids, ticking_blocks, ticking_fluids, odd_shapes, inside_effects] = weights(state);
+        self.comparators -= comparators;
+        let [non_air, fluids, ticking_blocks, ticking_fluids, odd_shapes, inside_effects, comparators] = weights(state);
         self.non_air += non_air;
         self.fluids += fluids;
         self.ticking_blocks += ticking_blocks;
         self.ticking_fluids += ticking_fluids;
         self.odd_shapes += odd_shapes;
         self.inside_effects += inside_effects;
+        self.comparators += comparators;
         old
+    }
+
+    pub fn fill_layer(&mut self, y: usize, state: BlockState) {
+        let indices = y << 8..(y + 1) << 8;
+        let removed = match self.blocks.palette {
+            Palette::Single(value) => weights(state_of(value)).map(|weight| weight * LAYER_BLOCKS),
+            _ => indices.clone().map(|index| weights(state_of(self.blocks.get(index)))).fold([0; 7], |sum, weight| [0, 1, 2, 3, 4, 5, 6].map(|field| sum[field] + weight[field])),
+        };
+        self.blocks.fill(Kind::Blocks, ceil_log2(BlockState::count()), indices, u32::from(state.id()));
+        let added = weights(state).map(|weight| weight * LAYER_BLOCKS);
+        let counts = [&mut self.non_air, &mut self.fluids, &mut self.ticking_blocks, &mut self.ticking_fluids, &mut self.odd_shapes, &mut self.inside_effects, &mut self.comparators];
+        for (field, count) in counts.into_iter().enumerate() {
+            *count = *count - removed[field] + added[field];
+        }
     }
 }
 
 impl Chunk {
-    pub fn fill_biomes(&mut self, [quart_x, quart_z]: [i32; 2], mut resolve: impl FnMut([i32; 3], u32) -> u32) {
+    pub fn fill_biomes(&mut self, mut resolve: impl FnMut([i32; 3], u32) -> u32) {
         let global_bits = ceil_log2(biome_registry().len());
+        let [min_x, min_z] = [self.x << 4, self.z << 4];
         let min_section = self.min_y >> 4;
         for (offset, section) in self.sections.iter_mut().enumerate() {
-            let quart_y = (min_section + offset as i32) << 2;
+            let min_y = (min_section + offset as i32) << 4;
             let first = match &section.biomes.palette {
                 Palette::Single(value) => *value,
                 Palette::Indirect(entries) => entries[0],
                 Palette::Global => 0,
             };
             let mut fresh = Container::single(first);
-            for x in 0..4 {
-                for y in 0..4 {
-                    for z in 0..4 {
-                        let index = (((y << 2) | z) << 2) | x;
+            for y in 0..16 {
+                for z in 0..16 {
+                    for x in 0..16 {
+                        let index = (((y << 4) | z) << 4) | x;
                         let current = section.biomes.get(index);
-                        let quart = [quart_x + x as i32, quart_y + y as i32, quart_z + z as i32];
-                        fresh.get_and_set(Kind::Biomes, global_bits, index, resolve(quart, current));
+                        let block = [min_x + x as i32, min_y + y as i32, min_z + z as i32];
+                        fresh.get_and_set(Kind::Biomes, global_bits, index, resolve(block, current));
                     }
                 }
             }
@@ -101,6 +120,13 @@ impl Chunk {
             old,
             emptiness_changed,
         })
+    }
+
+    pub fn fill_layer(&mut self, y: i32, state: BlockState) {
+        let Some(index) = self.section_index(y) else {
+            return;
+        };
+        self.sections[index].fill_layer((y & 15) as usize, state);
     }
 
     fn update_heightmap(&mut self, kind: HeightmapKind, x: usize, y: i32, z: usize, state: BlockState) {

@@ -26,6 +26,7 @@ import net.minecraft.world.level.LevelAccessor;
 import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.BucketPickup;
+import net.minecraft.world.level.block.IceBlock;
 import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.LiquidBlockContainer;
 import net.minecraft.world.level.block.PowderSnowBlock;
@@ -92,15 +93,15 @@ public class FluidRules {
         return BuiltInRegistries.FLUID.getId(fluid);
     }
 
-    static boolean falling(FluidState fluid) {
-        return fluid.hasProperty(FlowingFluid.FALLING) && fluid.getValue(FlowingFluid.FALLING);
+    static int bucketItem(Fluid fluid) {
+        return BuiltInRegistries.ITEM.getId(BuiltInRegistries.ITEM.getValueOrThrow(fluid.getBucket()));
     }
 
     static Item pickupItem(Block block) throws ReflectiveOperationException {
         if (block instanceof LiquidBlock) {
             Field field = LiquidBlock.class.getDeclaredField("fluid");
             field.setAccessible(true);
-            return ((FlowingFluid) field.get(block)).getBucket();
+            return BuiltInRegistries.ITEM.getValueOrThrow(((FlowingFluid) field.get(block)).getBucket());
         }
         if (block instanceof PowderSnowBlock) {
             return Items.POWDER_SNOW_BUCKET;
@@ -117,12 +118,8 @@ public class FluidRules {
         StringBuilder fluidStates = new StringBuilder();
         for (int id = 0; id < BuiltInRegistries.FLUID.size(); id++) {
             Fluid fluid = BuiltInRegistries.FLUID.byId(id);
-            int source = -1;
-            int flowing = -1;
             int[] rules = new int[6];
-            if (fluid instanceof FlowingFluid flowingFluid) {
-                source = fluidId(flowingFluid.getSource());
-                flowing = fluidId(flowingFluid.getFlowing());
+            if (fluid instanceof FlowingFluid) {
                 rules = new int[] {
                     fluid.getTickDelay(slow), fluid.getTickDelay(fast),
                     call(fluid, "getSlopeFindDistance", slow), call(fluid, "getSlopeFindDistance", fast),
@@ -133,21 +130,23 @@ public class FluidRules {
                 fluids.append(',');
             }
             fluids.append("[\"").append(BuiltInRegistries.FLUID.getKey(fluid)).append('"')
-                .append(',').append(source).append(',').append(flowing);
+                .append(',').append(fluid instanceof FlowingFluid);
             for (int rule : rules) {
                 fluids.append(',').append(rule);
             }
-            fluids.append(',').append(BuiltInRegistries.ITEM.getId(fluid.getBucket()))
+            fluids.append(',').append(bucketItem(fluid))
                 .append(',').append(sound(fluid.getPickupSound()))
-                .append(',').append(fluid.defaultFluidState().isSource())
                 .append(',').append(Float.floatToRawIntBits(fluid.defaultFluidState().getExplosionResistance()))
+                .append(',').append(Float.floatToRawIntBits(fluid.getDrag()))
+                .append(',').append(Float.floatToRawIntBits(fluid.getFallDistanceMultiplier()))
+                .append(',').append(Double.doubleToRawLongBits(fluid.dripstoneTransferProbability().orElse(Double.NaN)))
                 .append(']');
             for (FluidState state : fluid.getStateDefinition().getPossibleStates()) {
                 if (fluidStates.length() > 0) {
                     fluidStates.append(',');
                 }
                 fluidStates.append('[').append(id).append(',').append(state.getAmount())
-                    .append(',').append(falling(state))
+                    .append(',').append(state.isSource())
                     .append(',').append(Block.getId(state.createLegacyBlock())).append(']');
             }
         }
@@ -169,7 +168,7 @@ public class FluidRules {
                 states.append(',');
             }
             states.append('[').append(fluidId(fluid.getType())).append(',').append(fluid.getAmount())
-                .append(',').append(falling(fluid)).append(',').append(flags).append(']');
+                .append(',').append(fluid.isSource()).append(',').append(flags).append(']');
         }
         StringBuilder blocks = new StringBuilder();
         for (int id = 0; id < BuiltInRegistries.BLOCK.size(); id++) {
@@ -178,7 +177,7 @@ public class FluidRules {
             String canPlace = "";
             if (block instanceof LiquidBlockContainer) {
                 place = declaring(block, "placeLiquid", LevelAccessor.class, BlockPos.class, BlockState.class, FluidState.class);
-                canPlace = declaring(block, "canPlaceLiquid", LivingEntity.class, BlockGetter.class, BlockPos.class, BlockState.class, Fluid.class);
+                canPlace = declaring(block, "canPlaceLiquid", LivingEntity.class, BlockGetter.class, BlockPos.class, BlockState.class, FluidState.class);
             }
             String pickup = "";
             int pickupItem = -1;
@@ -193,7 +192,7 @@ public class FluidRules {
             }
             blocks.append("[\"").append(BuiltInRegistries.BLOCK.getKey(block)).append("\",\"").append(place)
                 .append("\",\"").append(canPlace).append("\",\"").append(pickup).append("\",")
-                .append(pickupItem).append(',').append(pickupSound).append(']');
+                .append(pickupItem).append(',').append(pickupSound).append(',').append(block instanceof IceBlock).append(']');
         }
         StringBuilder buckets = new StringBuilder();
         for (Item item : BuiltInRegistries.ITEM) {

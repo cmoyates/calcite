@@ -1,15 +1,14 @@
-use calcite_data::Block;
+use calcite_data::{Block, BlockState};
 use calcite_nbt::{Compound, Tag};
 use calcite_structures::definition::{set_index, structure_set_tag};
-use calcite_world::{Container, ContainerKind, Palette, biome_registry, ceil_log2};
-use calcite_worldgen::{Biome, FlatTerrain};
+use calcite_world::biome_registry;
+use calcite_worldgen::FlatTerrain;
 
 use super::worldgen::FlatSetup;
 use crate::world::chunk_map::ChunkStatus;
 use crate::world::proto::{Heightmap, Proto};
 
 const PLAINS: &str = "minecraft:plains";
-const QUARTS: usize = 4;
 const MAX_LAYERS: usize = 4064;
 
 pub fn parse(settings: &Compound) -> Result<FlatSetup, String> {
@@ -113,42 +112,19 @@ fn structure_overrides(tag: Option<&Tag>) -> Option<Vec<usize>> {
     names.into_iter().map(|name| set_index(&qualified(name))).collect()
 }
 
-pub fn fill_biomes(biome: Biome, proto: &mut Proto) {
-    let biome_bits = ceil_log2(biome_registry().len());
-    for section in &mut proto.chunk.sections {
-        let first = match &section.biomes.palette {
-            Palette::Single(value) => *value,
-            Palette::Indirect(entries) => entries.first().copied().unwrap_or(0),
-            Palette::Global => 0,
-        };
-        section.biomes = Container::single(first);
-        for x in 0..QUARTS {
-            for y in 0..QUARTS {
-                for z in 0..QUARTS {
-                    let index = (y * QUARTS + z) * QUARTS + x;
-                    section.biomes.get_and_set(ContainerKind::Biomes, biome_bits, index, u32::from(biome));
-                }
-            }
-        }
-    }
-}
-
 pub fn build_terrain(terrain: &FlatTerrain, proto: &mut Proto) {
     let min_y = proto.chunk.min_y;
     let height = proto.chunk.sections.len() * 16;
-    for (index, state) in terrain.terrain_layers(height) {
-        let y = min_y + index as i32;
-        for x in 0..16 {
-            for z in 0..16 {
-                proto.chunk.set_block(x, y, z, state);
-            }
-        }
+    let layers: Vec<(usize, BlockState)> = terrain.terrain_layers(height).collect();
+    for &(index, state) in &layers {
+        proto.chunk.fill_layer(min_y + index as i32, state);
+    }
+    for &kind in Heightmap::after(ChunkStatus::Terrain) {
+        let top = layers.iter().rev().find(|(_, state)| kind.is_opaque(*state)).map_or(0, |(index, _)| *index as u64 + 1);
+        proto.fill_heightmap(kind, top);
     }
     proto.copy_heightmap(Heightmap::WorldSurface, Heightmap::WorldSurfaceWg);
     proto.copy_heightmap(Heightmap::OceanFloor, Heightmap::OceanFloorWg);
-    for &kind in Heightmap::after(ChunkStatus::Terrain) {
-        proto.prime(kind);
-    }
 }
 
 fn qualified(name: &str) -> String {

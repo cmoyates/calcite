@@ -44,6 +44,7 @@ pub struct Holder {
     pub level: u8,
     pub stored: Stored,
     pub reached: Option<ChunkStatus>,
+    pub persisted: Option<ChunkStatus>,
     pub busy: bool,
     pub abandoned: bool,
     pub promoted: FullStatus,
@@ -58,6 +59,7 @@ impl Holder {
             level,
             stored: Stored::Unread,
             reached: None,
+            persisted: None,
             busy: false,
             abandoned: false,
             promoted: FullStatus::Inaccessible,
@@ -67,8 +69,8 @@ impl Holder {
         }
     }
 
-    pub fn saved_at_least(&self, status: ChunkStatus) -> bool {
-        matches!(self.stored, Stored::Saved(saved) if saved >= status)
+    pub fn persisted_at_least(&self, status: ChunkStatus) -> bool {
+        self.persisted.is_some_and(|persisted| persisted >= status)
     }
 
     pub fn reached_at_least(&self, status: ChunkStatus) -> bool {
@@ -129,7 +131,7 @@ impl ChunkMap {
         }
         let holder = self.holders.get_mut(&pos).expect("checked above");
         holder.promoted = if ready { FullStatus::Full } else { FullStatus::Inaccessible };
-        self.recent.set(None);
+        self.forget_recent();
         if ready {
             self.levelled.push(pos);
             self.confirm(pos, FullStatus::Full);
@@ -174,7 +176,7 @@ impl ChunkMap {
             return;
         }
         self.holders.get_mut(&pos).expect("checked above").promoted = now;
-        self.recent.set(None);
+        self.forget_recent();
         if now >= FullStatus::BlockTicking && was < FullStatus::BlockTicking {
             self.ready.push(pos);
             self.ticking_reached(pos);

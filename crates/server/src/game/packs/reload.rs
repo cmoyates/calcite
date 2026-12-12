@@ -5,7 +5,7 @@ use std::sync::{Arc, LazyLock};
 use calcite_advancements::{build, install_advancements};
 use calcite_data::{TagSet, install_recipes, install_tags, restore_tags, tags};
 use calcite_loot::install_loot;
-use calcite_recipes::{Finalized, finalize};
+use calcite_recipes::finalize;
 use calcite_protocol::play;
 
 use super::super::functions::{FunctionLibrary, FunctionLoad, WORKER_THREAD};
@@ -56,8 +56,8 @@ pub fn load_startup_resources(packs: &Packs, world: &[LoadedRegistry], function_
     commands::set_features(packs.features.names());
     LazyLock::force(&commands::COMMANDS);
     let compilation: Source = Rc::new(CommandSource::compilation(function_permission_level));
-    let (loaded, recipes) = load_reloadable_resources(&resources, previous, &compilation, (true, MAIN_THREAD))?;
-    Game::install_recipes(recipes, false);
+    let (loaded, recipe_warnings) = load_reloadable_resources(&resources, previous, &compilation, (true, MAIN_THREAD))?;
+    Game::log_recipe_warnings(&recipe_warnings, false);
     crate::game::enchanted_conditions::decode_enchantment_conditions();
     Ok(loaded)
 }
@@ -67,7 +67,7 @@ fn load_reloadable_resources(
     previous: Arc<TagSet>,
     compilation: &Source,
     (startup, thread): (bool, &str),
-) -> Result<(LoadedResources, Finalized), RegistryErrors> {
+) -> Result<(LoadedResources, Vec<String>), RegistryErrors> {
     let recipes = match load_reloadable(resources, WORKER_THREAD) {
         Ok(loaded) => {
             install_loot(loaded.loot);
@@ -85,12 +85,14 @@ fn load_reloadable_resources(
         super::super::gametest::load_test_environments();
         super::super::gametest::load_test_instances();
     }
+    let recipes = finalize(recipes);
+    install_recipes(recipes.data);
     let library = FunctionLibrary::load(&FunctionLoad { resources, compilation, thread });
-    Ok((LoadedResources { library, structures: structure_files(resources) }, finalize(recipes)))
+    Ok((LoadedResources { library, structures: structure_files(resources) }, recipes.warnings))
 }
 
 impl Game {
-    fn reload_packs(&self, ids: &[String]) -> Result<(LoadedResources, Finalized), RegistryErrors> {
+    fn reload_packs(&self, ids: &[String]) -> Result<(LoadedResources, Vec<String>), RegistryErrors> {
         let packs: Vec<Pack> = ids.iter().filter_map(|id| self.packs.repository.pack(id).cloned()).collect();
         let selected: Vec<&Pack> = packs.iter().collect();
         let resources = Resources::open(&selected, Some(SERVER_THREAD));
@@ -104,16 +106,15 @@ impl Game {
         self.functions.replace_library(loaded.library);
     }
 
-    pub(in crate::game) fn install_recipes(recipes: Finalized, reloading: bool) {
+    fn log_recipe_warnings(warnings: &[String], reloading: bool) {
         let thread = if reloading { SERVER_THREAD } else { MAIN_THREAD };
-        for warning in &recipes.warnings {
+        for warning in warnings {
             log::warn_from(thread, warning);
         }
-        install_recipes(recipes.data);
     }
 
     pub(in crate::game) fn reload_resources(&mut self, ids: Vec<String>) -> bool {
-        let (loaded, recipes) = match self.reload_packs(&ids) {
+        let (loaded, recipe_warnings) = match self.reload_packs(&ids) {
             Ok(loaded) => loaded,
             Err(errors) => {
                 let mut lines = vec![format!("{COMPLETION_EXCEPTION}: {}", errors.exception()[0])];
@@ -124,7 +125,7 @@ impl Game {
         };
         crate::crafting::clear_recipe_cache();
         self.packs.select(&ids);
-        Game::install_recipes(recipes, true);
+        Game::log_recipe_warnings(&recipe_warnings, true);
         for (_, player) in self.in_game() {
             self.save_player(player);
         }

@@ -53,7 +53,7 @@ pub fn stepping_carefully(entity: &Entity) -> bool {
     is_feline(entity) && entity.data.crouching()
 }
 
-fn sound_at(entity: &Entity, sound: Option<u32>, volume: f32) -> Option<Effect> {
+fn sound_at(entity: &Entity, sound: Option<calcite_data::SoundEvent>, volume: f32) -> Option<Effect> {
     let sound = sound.filter(|_| !entity.data.boolean(SILENT))?;
     Some(Effect::Sound(Footstep { sound, volume, pitch: CAT_PITCH, position: entity.body.position }, NEUTRAL))
 }

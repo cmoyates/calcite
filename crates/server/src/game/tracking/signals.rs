@@ -29,6 +29,7 @@ impl Game {
     }
 
     pub(in crate::game) fn settle_after_command(&mut self) {
+        self.add_all_worldgen_entities();
         if let &[id] = self.joined.as_slice()
             && !self.shared.world.follow_ups.reshaped()
             && self.settle_quiet_player(id)
@@ -111,7 +112,7 @@ impl Game {
                 Signal::Crafted(crafted) => self.crafter_crafted(level, crafted),
                 Signal::Fall(fall) => self.spawn_fall(level, &fall),
                 Signal::Primed(primed) => self.spawn_primed(level, &primed),
-                Signal::Dispense(request) => self.dispense_to_entities(level, *request),
+                Signal::Dispense(request) => self.dispense_from(level, *request),
                 Signal::Explode(explosion) => self.explode(level, *explosion),
                 Signal::Drop(drop) => self.spawn_block_drop(level, drop),
                 Signal::WakeUp { forceful, risen } => self.end_sleep(id, forceful, risen),
@@ -182,8 +183,8 @@ impl Game {
                     let state = broken.unwrap_or_else(|| self.shared.world.levels[level].block(pos));
                     self.crack_turtle_egg(level, pos, state);
                 }
-                Signal::MeltBrokenIce(pos) => {
-                    self.shared.world.levels[level].melt_broken_ice(pos);
+                Signal::MeltBrokenIce(pos, melted) => {
+                    self.shared.world.levels[level].melt_broken_ice(pos, melted);
                     self.send_level_events(level);
                 }
                 Signal::Respond(pos, state, warning) => self.shrieker_respond(level, pos, state, warning),

@@ -13,6 +13,7 @@ use super::view::MobCtx;
 use crate::game::entities::data::POSE;
 use crate::game::entities::tick::Effect;
 use crate::physics::LevelView;
+use crate::world::interaction::SOUND_SOURCE_BLOCKS;
 use calcite_data::Direction;
 
 const FROG_FOOD: &str = "minecraft:frog_food";
@@ -48,6 +49,10 @@ impl ShoreView for MobCtx<'_> {
         FluidState::of(self.block_at(block)).is_in(tag)
     }
 
+    fn fluid_source_in_tag(&self, block: [i32; 3], tag: &str) -> bool {
+        FluidState::of(self.block_at(block)).is_source_of(tag)
+    }
+
     fn block_in_tag(&self, block: [i32; 3], tag: &str) -> bool {
         self.block_at(block).is_in_tag(tag)
     }
@@ -81,7 +86,7 @@ impl ShoreView for MobCtx<'_> {
 
     fn lay_frogspawn(&mut self, block: [i32; 3]) {
         self.effects.push(Effect::LaySpawn(block));
-        self.entity_sound("minecraft:entity.frog.lay_spawn", 1.0, PITCH);
+        self.entity_sound_in("minecraft:entity.frog.lay_spawn", SOUND_SOURCE_BLOCKS, 1.0, PITCH);
     }
 }
 
@@ -141,7 +146,7 @@ impl FrogView for MobCtx<'_> {
     }
 
     fn trapdoor_path(&mut self, block: [i32; 3]) -> bool {
-        self.navigate_own(|_, view, cache, walker| NodeEvaluator::static_path_type(view, Some(cache), walker, block) == PathType::Trapdoor)
+        self.navigate_own(|_, view, cache, walker| NodeEvaluator::static_path_type(view, Some(cache), walker, block) == PathType::DropDown)
     }
 }
 

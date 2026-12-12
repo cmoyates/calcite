@@ -26,6 +26,14 @@ use super::{Level, Slot};
 const DEFAULT_GEN_DEPTH: i32 = 384;
 
 impl LevelReader for Level {
+    fn log_error(&mut self, message: String) {
+        crate::log::error(&message);
+    }
+
+    fn is_server_level(&self) -> bool {
+        true
+    }
+
     fn block_entity_shape(&self, pos: Pos) -> Option<BlockEntityShape> {
         self.block_entity_collision(pos)
     }
@@ -134,6 +142,10 @@ impl ShapeLevel for Level {
         Level::control_input_signal(self, pos, direction, only_diodes)
     }
 
+    fn jukebox_playlist_mode(&mut self, pos: Pos) -> bool {
+        self.jukebox_in_playlist_mode(pos)
+    }
+
     fn release_bees(&mut self, pos: Pos) {
         self.empty_hive(pos);
     }
@@ -200,6 +212,14 @@ impl<'l> Growing<'l> {
 }
 
 impl LevelReader for Growing<'_> {
+    fn log_error(&mut self, message: String) {
+        crate::log::error(&message);
+    }
+
+    fn is_server_level(&self) -> bool {
+        true
+    }
+
     fn block_entity_shape(&self, pos: Pos) -> Option<BlockEntityShape> {
         self.level.block_entity_collision(pos)
     }
@@ -221,6 +241,19 @@ impl LevelReader for Growing<'_> {
     }
 
     fn height(&self, kind: HeightmapKind, x: i32, z: i32) -> i32 {
+        LevelReader::height(self.level, kind, x, z)
+    }
+
+    fn loading_block(&mut self, pos: Pos) -> BlockState {
+        self.level.load_chunk_at(pos);
+        Level::block(self.level, pos)
+    }
+
+    fn loading_height(&mut self, kind: HeightmapKind, x: i32, z: i32) -> i32 {
+        let chunk = (x >> 4, z >> 4);
+        if self.level.chunk_map.has_chunk(chunk) {
+            self.level.load_chunk(chunk);
+        }
         LevelReader::height(self.level, kind, x, z)
     }
 
@@ -249,6 +282,7 @@ impl FeatureLevel for Growing<'_> {
     type Random = LegacyRandom;
 
     fn set_block(&mut self, random: &mut LegacyRandom, pos: Pos, state: BlockState, flags: u32) -> bool {
+        self.level.load_chunk_at(pos);
         self.with_random(random, |level| level.set_block(pos, state, flags))
     }
 
@@ -327,9 +361,6 @@ impl FeatureLevel for Growing<'_> {
         true
     }
 
-    fn log_error(&mut self, message: String) {
-        crate::log::error(&message);
-    }
 
     fn set_gateway_exit(&mut self, pos: Pos, exit: Pos, exact: bool) {
         if let Some(Data::Gateway(gateway)) = self.level.block_entity_mut(pos).map(|entity| &mut entity.data) {
@@ -341,7 +372,7 @@ impl FeatureLevel for Growing<'_> {
 }
 
 impl SculkLevel for Growing<'_> {
-    fn play_sound(&mut self, pos: Pos, event: u32) {
+    fn play_sound(&mut self, pos: Pos, event: calcite_data::SoundEvent) {
         self.level.play_sound(event, pos, 1.0, 1.0);
     }
 

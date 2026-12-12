@@ -4,7 +4,7 @@ use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use crate::compression::Compression;
+use crate::compression::{Compression, DEFAULT_DEFLATE_LEVEL};
 use crate::sectors::Sectors;
 
 const SECTOR_BYTES: usize = 4096;
@@ -78,6 +78,13 @@ impl From<io::Error> for RegionError {
     }
 }
 
+pub struct ExternalWrite {
+    pub x: i32,
+    pub z: i32,
+    pub bytes: usize,
+    pub path: PathBuf,
+}
+
 pub struct RegionFile {
     file: File,
     external_dir: PathBuf,
@@ -86,6 +93,7 @@ pub struct RegionFile {
     timestamps: [u32; CHUNKS],
     sectors: Sectors,
     mixed_streams: bool,
+    external_writes: Vec<ExternalWrite>,
 }
 
 impl RegionFile {
@@ -93,13 +101,27 @@ impl RegionFile {
         path: &Path,
         compression: Compression,
     ) -> io::Result<(RegionFile, Vec<HeaderProblem>)> {
+        RegionFile::open_synced(path, compression, false)
+    }
+
+    /// RegionFile(…, sync): with sync-chunk-writes the channel opens with StandardOpenOption.DSYNC, so every write
+    /// reaches the device before it returns (O_DSYNC on Unix; elsewhere the caller syncs after each chunk).
+    pub fn open_synced(
+        path: &Path,
+        compression: Compression,
+        sync: bool,
+    ) -> io::Result<(RegionFile, Vec<HeaderProblem>)> {
         let external_dir = path.parent().unwrap_or(Path::new(".")).to_path_buf();
-        let mut file = OpenOptions::new()
-            .read(true)
-            .write(true)
-            .create(true)
-            .truncate(false)
-            .open(path)?;
+        let mut options = OpenOptions::new();
+        options.read(true).write(true).create(true).truncate(false);
+        #[cfg(unix)]
+        if sync {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.custom_flags(rustix::fs::OFlags::DSYNC.bits() as i32);
+        }
+        #[cfg(not(unix))]
+        let _ = sync;
+        let mut file = options.open(path)?;
         let size = file.metadata()?.len();
         let mut header = vec![0; HEADER_BYTES];
         let read = read_up_to(&mut file, &mut header)?;
@@ -152,6 +174,7 @@ impl RegionFile {
             timestamps,
             sectors,
             mixed_streams: false,
+            external_writes: Vec::new(),
         };
         Ok((region, problems))
     }
@@ -241,9 +264,17 @@ impl RegionFile {
         std::mem::take(&mut self.mixed_streams)
     }
 
+    pub fn take_external_writes(&mut self) -> Vec<ExternalWrite> {
+        std::mem::take(&mut self.external_writes)
+    }
+
     pub fn write_chunk(&mut self, x: i32, z: i32, nbt: &[u8]) -> io::Result<()> {
+        self.write_chunk_at(x, z, nbt, DEFAULT_DEFLATE_LEVEL)
+    }
+
+    pub fn write_chunk_at(&mut self, x: i32, z: i32, nbt: &[u8], deflate_level: u8) -> io::Result<()> {
         let mut data = vec![0, 0, 0, 0, self.compression.id()];
-        self.compression.compress(nbt, &mut data)?;
+        self.compression.compress_at(nbt, &mut data, deflate_level)?;
         let stream_length =
             i32::try_from(data.len() - CHUNK_HEADER_SIZE + 1).expect("chunk under 2 GiB");
         data[0..4].copy_from_slice(&stream_length.to_be_bytes());
@@ -252,6 +283,7 @@ impl RegionFile {
         let sectors_needed = data.len().div_ceil(SECTOR_BYTES);
         let external = self.external_path(x, z);
         if sectors_needed >= EXTERNAL_CHUNK_THRESHOLD {
+            self.external_writes.push(ExternalWrite { x, z, bytes: data.len(), path: external.clone() });
             let sector = self.sectors.allocate(1);
             let temporary = self.external_dir.join(format!("tmp.{x}.{z}.tmp"));
             fs::write(&temporary, &data[CHUNK_HEADER_SIZE..])?;

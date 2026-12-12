@@ -1,3 +1,4 @@
+use calcite_math::JavaFloat;
 use calcite_ai::PlayerGlimpse;
 use calcite_data::effect_ids::BREATH_OF_THE_NAUTILUS;
 use calcite_data::entity_data_ids::ABSTRACT_NAUTILUS_DASH;
@@ -33,7 +34,6 @@ const MAX_PITCH: f32 = 90.0;
 const BUBBLE_PROBABILITY_MULTIPLIER: f64 = 2.0;
 const BUBBLE_PROBABILITY_MIN: f32 = 0.15;
 const BUBBLE_PROBABILITY_MAX: f64 = 1.0;
-const BABY_SEAT: [f64; 3] = [0.0, 0.5, 0.0];
 const INVENTORY: u32 = 0;
 
 pub fn breath() -> EffectInstance {
@@ -70,11 +70,6 @@ pub fn ride_tried(entity: &mut Entity) {
     }
 }
 
-pub fn baby_seat(entity: &Entity) -> Option<[f64; 3]> {
-    nautilus(entity)?;
-    state(entity)?.baby().then_some(BABY_SEAT)
-}
-
 pub fn tick_ridden(entity: &mut Entity, [rider_y_rot, rider_x_rot]: [f32; 2]) -> bool {
     if !is_nautilus(entity) {
         return false;
@@ -86,7 +81,7 @@ pub fn tick_ridden(entity: &mut Entity, [rider_y_rot, rider_x_rot]: [f32; 2]) ->
         entity.body.rotation[0] = turned % FULL_TURN;
     }
     if pitch.is_finite() {
-        entity.body.rotation[1] = (pitch % FULL_TURN).clamp(-MAX_PITCH, MAX_PITCH);
+        entity.body.rotation[1] = (pitch % FULL_TURN).java_clamp(-MAX_PITCH, MAX_PITCH);
     }
     entity.body.head = turned;
     let living = &mut mob_mut(&mut entity.behavior).living;
@@ -159,7 +154,7 @@ pub fn tick_end(entity: &mut Entity, players: &[PlayerGlimpse], level: &Level, e
 fn bubbles(entity: &mut Entity) {
     let [x, y, z] = entity.body.delta;
     let speed = (x * x + y * y + z * z).sqrt();
-    let probability = (speed * BUBBLE_PROBABILITY_MULTIPLIER).clamp(f64::from(BUBBLE_PROBABILITY_MIN), BUBBLE_PROBABILITY_MAX);
+    let probability = (speed * BUBBLE_PROBABILITY_MULTIPLIER).java_clamp(f64::from(BUBBLE_PROBABILITY_MIN), BUBBLE_PROBABILITY_MAX);
     if f64::from(entity.random.next_float()) < probability {
         entity.random.next_double();
         entity.random.next_float();

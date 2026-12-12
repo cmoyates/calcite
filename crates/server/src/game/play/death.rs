@@ -28,7 +28,7 @@ const DEATH_COUNT: &str = "deathCount";
 const KILLED_BY: &str = "minecraft:killed_by";
 const KILLED: &str = "minecraft:killed";
 
-pub type KillTrigger = fn(&mut PlayerAdvancements, &Killing, &std::cell::RefCell<calcite_random::LegacyRandom>, &mut Rewards);
+pub type KillTrigger = fn(&mut PlayerAdvancements, &Killing, &mut Rewards);
 
 pub struct Kill {
     pub killer: u128,
@@ -202,8 +202,7 @@ impl PlayListener {
     pub fn trigger_kill(&mut self, fire: KillTrigger, (entity, blow): (EntityFacts, &KillingBlow), arena: &mut Arena) {
         let level = &arena.shared.world.levels[self.level];
         let killing = Killing { entity, blow, origin: self.movement.body.position, level };
-        let random = &level.sound_seeds;
-        self.trigger(arena, |advancements, rewards| fire(advancements, &killing, random, rewards));
+        self.trigger(arena, |advancements, rewards| fire(advancements, &killing, rewards));
     }
 
     pub fn keeper(&self) -> crate::game::entities::mob::Keeper {
@@ -229,6 +228,7 @@ impl PlayListener {
     }
 
     pub fn remember_hurt_mob(&mut self, target: Option<i32>) {
+        self.stir();
         let age = self.timers.age;
         self.combat.last_hurt_mob = target.map(|id| (id, age));
     }
@@ -240,8 +240,7 @@ impl PlayListener {
         };
         let level = &arena.shared.world.levels[self.level];
         let origin = self.movement.body.position;
-        let random = &level.sound_seeds;
-        self.trigger(arena, |advancements, rewards| advancements.bred_animals(parents, child, (origin, level), random, rewards));
+        self.trigger(arena, |advancements, rewards| advancements.bred_animals(parents, child, (origin, level), rewards));
     }
 
     pub fn award_dealt(&mut self, stat: Custom, amount: i32, arena: &mut Arena) {

@@ -4,6 +4,7 @@ use calcite_worldgen::names::{find, intern};
 
 use super::Game;
 use super::entities::Arrivals;
+use crate::log;
 use crate::messages::ConnectionId;
 use crate::world::block_entities::{Jigsaw, joint_named};
 use crate::world::blocks::Pos;
@@ -42,11 +43,7 @@ impl Game {
             return;
         };
         let Some(pool) = find(&start.pool).filter(|pool| pool_names().contains(pool)) else {
-            crate::log::error(&format!(
-                "Failed to handle packet {GENERATE_PACKET}, suppressing error
-java.lang.IllegalStateException: Missing element ResourceKey[minecraft:worldgen/template_pool / {}]",
-                start.pool
-            ));
+            log::error(&format!("Unable to generate jigsaw with missing target pool {}", start.pool));
             return;
         };
         if !self.shared.world.levels[level].has_worldgen() {
@@ -58,10 +55,16 @@ java.lang.IllegalStateException: Missing element ResourceKey[minecraft:worldgen/
         let placed = world.levels[level].place_jigsaw(&request, &arrivals);
         let joined = arrivals.joined();
         self.admit_placed(level, joined);
+        self.add_worldgen_entities(level);
         self.send_level_events(level);
         if let Ok(Err(thrown)) = placed {
-            crate::log::error(&format!("Failed to handle packet {GENERATE_PACKET}, suppressing error
-{}: {}", thrown.class, thrown.message));
+            self.fail_generate(id, &format!("{}: {}", thrown.class, thrown.message));
+        }
+    }
+
+    fn fail_generate(&mut self, id: ConnectionId, exception: &str) {
+        if let Some(player) = self.player_mut(id) {
+            player.fail_packet(GENERATE_PACKET, exception);
         }
     }
 

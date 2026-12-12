@@ -36,7 +36,14 @@ impl Connection<'_> {
         }
     }
 
+    fn accepts(&self, intention: &Intention) -> bool {
+        self.state.accepts_connection(Some(&intention.host)).unwrap_or(false)
+    }
+
     fn begin(&mut self, intention: &Intention) -> Flow {
+        if !self.accepts(intention) {
+            return Flow::Close;
+        }
         match intention.intent {
             Intent::Status if self.state.live.replies_to_status() => {
                 self.phase = Phase::Status { requested: false };

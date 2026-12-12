@@ -1,3 +1,4 @@
+use calcite_data::entity_data_ids::{ABSTRACT_FISH_FROM_BUCKET, AXOLOTL_FROM_BUCKET, SULFUR_CUBE_FROM_BUCKET};
 use calcite_items::Value;
 use calcite_nbt::{Compound, Tag};
 
@@ -38,6 +39,21 @@ fn bucket_of(entity: &Entity) -> Option<Bucketing> {
             Some(Bucketing { bucket: SULFUR_CUBE_BUCKET, pickup_sound: SULFUR_CUBE_PICKUP_SOUND, held: EMPTY_BUCKET })
         }
         _ => None,
+    }
+}
+
+fn from_bucket_slot(entity: &Entity) -> Option<u8> {
+    match &state(entity)?.kind {
+        MobKind::Aquatic(Aquatic::Fish(fish)) if !fish.tadpole() => Some(ABSTRACT_FISH_FROM_BUCKET),
+        MobKind::Axolotl(_) => Some(AXOLOTL_FROM_BUCKET),
+        MobKind::Hostile(_) if is_sulfur_cube(entity) => Some(SULFUR_CUBE_FROM_BUCKET),
+        _ => None,
+    }
+}
+
+pub fn copy_from_bucket(from: &Entity, to: &mut Entity) {
+    if let (Some(was), Some(slot)) = (from_bucket_slot(from), from_bucket_slot(to)) {
+        to.data.set(slot, EntityValue::Bool(from.data.boolean(was)));
     }
 }
 
@@ -85,7 +101,7 @@ pub fn bucket_pickup(entity: &mut Entity, player: &Interactor) -> Option<Interac
     let source = mob_mut(&mut entity.behavior).voicing().source;
     let mut effects = Vec::new();
     if !entity.data.boolean(SILENT) {
-        let sound = Footstep { sound: sound_id(bucketing.pickup_sound), volume: 1.0, pitch: 1.0, position: entity.body.position };
+        let sound = Footstep { sound: sound_id(bucketing.pickup_sound).into(), volume: 1.0, pitch: 1.0, position: entity.body.position };
         effects.push(Effect::Sound(sound, source));
     }
     let mut result = entity.named_item(bucketing.bucket);

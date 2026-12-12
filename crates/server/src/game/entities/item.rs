@@ -1,3 +1,4 @@
+use calcite_data::FluidType;
 use calcite_items::{ItemStack, Patch};
 use calcite_protocol::play::EntityValue;
 
@@ -143,9 +144,9 @@ pub fn tick_motion(entity: &mut Entity, world: &World, level: usize, effects: &m
     let old_position = entity.body.position;
     let old_delta = entity.body.delta;
     let gravity = entity.gravity(GRAVITY);
-    if entity.in_water() && entity.fluid_height(true) > FLOATING_DEPTH {
+    if entity.in_water() && entity.fluid_height(FluidType::is_water) > FLOATING_DEPTH {
         float(entity, WATER_DRAG);
-    } else if entity.in_lava() && entity.fluid_height(false) > FLOATING_DEPTH {
+    } else if entity.in_lava() && entity.fluid_height(FluidType::is_lava) > FLOATING_DEPTH {
         float(entity, LAVA_DRAG);
     } else {
         entity.apply_gravity(gravity);
@@ -168,7 +169,6 @@ pub fn tick_motion(entity: &mut Entity, world: &World, level: usize, effects: &m
         let physique = physique(entity);
         let delta = entity.body.delta;
         entity.body.move_by(&place, &physique, delta);
-        super::landing::land_inert(entity, world, level, effects);
         entity.apply_block_effects(world, level, old_position, effects);
         let mut ground_friction = AIR_DRAG;
         if entity.body.on_ground {
@@ -278,7 +278,75 @@ pub fn physique(entity: &Entity) -> crate::game::play::body::Physique {
     super::landing::inert_physique(entity, GRAVITY, MOVEMENT_OFFSET)
 }
 
+fn ticks_in_place(entity: &Entity) -> bool {
+    let filled = matches!(&entity.behavior, Behavior::Item(item) if !item.stack.is_empty());
+    filled && !entity.removed && entity.vehicle.is_none() && entity.passengers.is_empty() && entity.leash.is_none() && entity.portal.is_none()
+}
+
 impl Game {
+    pub(super) fn tick_item_in_place(&mut self, level: usize, id: i32) -> bool {
+        let Game { entities, shared, .. } = self;
+        let store = &mut entities[level];
+        let collidables = store.collidables();
+        let Some(entity) = store.unmoved_mut(id) else {
+            return false;
+        };
+        if collidables || !ticks_in_place(entity) {
+            return false;
+        }
+        entity.body.colliders.clear();
+        entity.wetness.controller_motion = None;
+        entity.wetness.vehicle_cover = None;
+        let before = entity.body.position;
+        super::tick::begin_tick(entity);
+        if entity.portal_cooldown > 0 {
+            entity.portal_cooldown -= 1;
+        }
+        let mut effects = Vec::new();
+        let rest = super::tick::tick_item(entity, &shared.world, level, &mut effects);
+        effects.extend(super::tick::motion_effects(entity));
+        let settled = effects.is_empty() && !entity.removed && !rest.merge_due && entity.body.position == before;
+        if settled {
+            finish_tick(entity, rest.old_delta, &shared.world.levels[level], &mut effects);
+        }
+        let (removed, position) = (entity.removed, entity.body.position);
+        store.resettle(id);
+        self.apply_tracking_changes(level);
+        if position != before {
+            self.update_entity_waypoint(level, id);
+        }
+        let discarded = self.apply_entity_effects(level, id, position, effects);
+        if removed && !discarded {
+            self.discard_entity(level, id);
+        }
+        if !removed && !settled {
+            self.finish_item_in_place(level, id, &rest);
+        }
+        true
+    }
+
+    fn finish_item_in_place(&mut self, level: usize, id: i32, rest: &Rest) {
+        let merges = rest.merge_due && self.entities[level].get(id).is_some_and(mergable);
+        if merges {
+            self.finish_item_tick(level, id, rest);
+            return;
+        }
+        let Game { entities, shared, .. } = self;
+        let store = &mut entities[level];
+        let Some(entity) = store.unmoved_mut(id).filter(|entity| !entity.removed) else {
+            return;
+        };
+        let mut effects = Vec::new();
+        finish_tick(entity, rest.old_delta, &shared.world.levels[level], &mut effects);
+        let (removed, position) = (entity.removed, entity.body.position);
+        store.resettle(id);
+        self.apply_tracking_changes(level);
+        let discarded = self.apply_entity_effects(level, id, position, effects);
+        if removed && !discarded {
+            self.discard_entity(level, id);
+        }
+    }
+
     pub(in crate::game) fn merge_teleported_item(&mut self, level: usize, id: i32) {
         if !self.entities[level].get(id).is_some_and(mergable) {
             return;

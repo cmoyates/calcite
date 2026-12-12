@@ -1,5 +1,4 @@
 use std::sync::Arc;
-use std::sync::mpsc::Sender;
 use std::time::Duration;
 
 use calcite_structures::StructureStart;
@@ -9,15 +8,16 @@ use super::chunk_report::{ChunkReporter, Storage};
 use super::chunk_map::{ChunkPos, ChunkStatus, KINDS, RULES, Stored};
 use super::generation::{OriginalMobs, Ran};
 use super::loader::{Finished, Outcome, Request};
+use super::proto::SavedRetrogen;
 use super::structure_check::stored_starts_fixed;
-use super::workers::{Background, Job, Results, Work};
+use super::workers::{Background, Dispatch, Job, Results, Work};
 use super::Level;
 
 const CHUNK_WAIT: Duration = Duration::from_secs(1);
 
 pub struct ChunkLink {
     level: usize,
-    work: Sender<Work>,
+    work: Dispatch,
     io: IoHandle,
     results: Arc<Results>,
     mobs: OriginalMobs,
@@ -25,7 +25,7 @@ pub struct ChunkLink {
 }
 
 impl ChunkLink {
-    pub fn new(level: usize, work: Sender<Work>, io: IoHandle, results: Arc<Results>, mobs: OriginalMobs, seed: i64) -> ChunkLink {
+    pub fn new(level: usize, work: Dispatch, io: IoHandle, results: Arc<Results>, mobs: OriginalMobs, seed: i64) -> ChunkLink {
         ChunkLink { level, work, io, results, mobs, seed }
     }
 
@@ -52,7 +52,7 @@ impl ChunkLink {
     }
 
     fn submit(&self, job: Job) {
-        let _ = self.work.send(Work::Generate(job));
+        self.work.send(Work::Generate(job));
     }
 }
 
@@ -72,13 +72,14 @@ impl Level {
         let Some(link) = self.link.take() else {
             return false;
         };
-        let mut ran = false;
+        let mut progressed = false;
         for pos in self.chunk_reads.take_touched() {
             self.chunk_map.add_ticket(pos, KINDS.unknown, RULES.levels.full);
         }
         loop {
             if self.chunk_map.update() {
                 self.chunk_reads.forget_recent();
+                progressed = true;
             }
             for (x, z) in self.chunk_map.take_reads() {
                 link.io.read(Request { level: link.level, x, z });
@@ -91,7 +92,7 @@ impl Level {
                 match self.run_step(link.level, step, link.mobs) {
                     Ran::Done => {
                         self.step_finished(step);
-                        ran = true;
+                        progressed = true;
                     }
                     Ran::Job(job) => link.submit(job),
                 }
@@ -99,7 +100,7 @@ impl Level {
         }
         self.link = Some(link);
         self.note_levelled();
-        ran
+        progressed
     }
 
     pub fn refresh_read_levels(&mut self) {
@@ -195,9 +196,10 @@ impl Level {
             Outcome::Partial(proto) => {
                 self.blending.loaded(position, proto.chunk.kept.blending_data.as_ref());
                 let status = proto.status;
+                let keeps_light = proto.retrogen.as_ref().is_some_and(SavedRetrogen::keeps_light);
                 self.check_poi_consistency(position, &proto.chunk);
                 self.protos.insert(position, *proto);
-                if status >= ChunkStatus::InitializeLight {
+                if status >= ChunkStatus::InitializeLight || keeps_light {
                     self.light_generated(position, status < ChunkStatus::Light);
                 }
             }

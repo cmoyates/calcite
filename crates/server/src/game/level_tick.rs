@@ -80,6 +80,8 @@ impl Game {
         self.shared.world.levels[level].apply_poi_changes();
         self.profiler.push("entityManagement");
         self.manage_entities(level);
+        self.profiler.pop_push("entityTracking");
+        self.send_entity_changes(level);
         self.profiler.pop();
         self.profiler.push("debugSynchronizers");
         self.tick_debug_values(level);
@@ -89,6 +91,9 @@ impl Game {
     fn tick_pending(&mut self, level: usize) {
         if level == TIME_KEEPING_LEVEL {
             self.shared.world.data.game_time += 1;
+            // Level.getGameTime reads the shared level data: every level's tick containers (createTick, chunk
+            // unpacking and saving) see the new time at once, even a level that skips its tick while empty.
+            self.shared.world.sync_game_time();
             self.tick_scheduled();
         }
         self.prepare_container_users(level);

@@ -1,6 +1,7 @@
 pub mod bell;
 pub use calcite_world::pos_hash;
 pub mod hatching;
+pub mod destroy_event;
 mod dried_ghast;
 pub mod golem_building;
 pub mod wither_breaking;
@@ -34,6 +35,7 @@ mod chunk_link;
 pub mod chunk_map;
 mod chunk_packet;
 mod chunk_reads;
+pub mod recall;
 mod chunk_slots;
 pub mod clip;
 pub mod fire;
@@ -102,6 +104,7 @@ mod proto;
 pub mod random_ticks;
 pub mod redstone;
 pub mod respawn;
+mod save_pacing;
 mod workers;
 mod saving;
 mod scaffolding;
@@ -158,6 +161,8 @@ use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use crate::performance::Performance;
+
 use calcite_data::{BlockState, DimensionType};
 use calcite_world::{
     Chunk, Clocks, Dimension, GAME_RULES_FILE, GameRules, LevelData, PoiManager, RANDOM_SEQUENCES_FILE, RandomSequences, STOPWATCHES_FILE,
@@ -168,7 +173,6 @@ use calcite_world::{
 use crate::log::{MAIN_THREAD, SERVER_THREAD};
 use saved_reads::load_saved;
 
-use calcite_worldgen::biome_manager::obfuscate_seed;
 
 use block_entities::{BlockEntities, Tickers};
 use block_events::BlockEvents;
@@ -241,7 +245,6 @@ pub struct Level {
     pub fixed_environment: environment::Environment,
     pub command_blocks: command_block::CommandBlocks,
     pub block_entity_rules: block_entities::BlockEntityRules,
-    pub biome_seed: i64,
     pub sound_seeds: RefCell<LegacyRandom>,
     pub path_types: RefCell<PathTypeCache>,
     pub poi: RefCell<PoiManager>,
@@ -278,7 +281,7 @@ pub struct Level {
     generator: Generator,
     protos: crate::world::pos_hash::PosMap<(i32, i32), Proto>,
     drafts: crate::world::pos_hash::PosMap<(i32, i32), Draft>,
-    biome_copies: crate::world::pos_hash::PosMap<(i32, i32), calcite_worldgen::ChunkBiomes>,
+    lent_noise: generation::LentNoise,
     blending: generation::BlendingCache,
     worldgen_entities: WorldgenEntities,
     light: light::LevelLight,
@@ -320,7 +323,6 @@ pub struct World {
     pub maps: maps::SharedMaps,
     pub templates: templates::SharedTemplates,
     pub seed: i64,
-    pub hashed_seed: i64,
     pub is_flat: bool,
     pub is_debug: bool,
     pub levels: Vec<Level>,
@@ -331,6 +333,7 @@ pub struct World {
     pub reporter: ChunkReporter,
     loaded_entities: Vec<LoadedEntities>,
     spawn_original: generation::SpawnOriginal,
+    spawn_debug: generation::SpawnDebug,
     pub created: bool,
     unsaved_settings: Option<WorldGenSettings>,
     pub bonus_chest: bool,
@@ -369,9 +372,9 @@ impl World {
         Some(settings)
     }
 
-    pub fn load(dir: &Path, start: creation::Start, setup: (usize, Distances), hooks: GenerationHooks, wake: &Wake) -> Result<World, String> {
+    pub fn load(dir: &Path, start: creation::Start, setup: (usize, Distances, Arc<Performance>), hooks: GenerationHooks, wake: &Wake) -> Result<World, String> {
         ChunkRules::check()?;
-        let (loader_threads, distances) = setup;
+        let (loader_threads, distances, performance) = setup;
         let world_data = dir.join("data");
         let saved = saved_data_message;
         let is_created = matches!(start, creation::Start::Created(_));
@@ -451,8 +454,6 @@ impl World {
                 sea_level,
                 border,
                 weather: LevelWeather::new(&dimension.name, dimension_type, &weather),
-                debug: overworld_generator == DEBUG,
-                biome_seed: obfuscate_seed(settings.seed),
                 sequences: random_sequences.clone(),
                 loot: loot.clone(),
                 follow_ups: follow_ups.clone(),
@@ -483,8 +484,8 @@ impl World {
             })
             .collect();
         let workers =
-            Workers::start(dimensions, settings.seed, threads, wake).map_err(|error| format!("Failed to start the worker threads: {error}"))?;
-        let io = ChunkIo::start(files, workers.sender()).map_err(|error| format!("Failed to start the chunk IO: {error}"))?;
+            Workers::start(dimensions, settings.seed, threads, wake, Arc::clone(&performance)).map_err(|error| format!("Failed to start the worker threads: {error}"))?;
+        let io = ChunkIo::start(files, workers.sender(), performance).map_err(|error| format!("Failed to start the chunk IO: {error}"))?;
         let data_spawn = data.spawn.clone();
         let mut world = World {
             sensor_range: sensor_range::SensorRange::default(),
@@ -500,7 +501,6 @@ impl World {
             maps,
             templates,
             seed: settings.seed,
-            hashed_seed: obfuscate_seed(settings.seed),
             is_flat: overworld_generator == FLAT,
             is_debug: overworld_generator == DEBUG,
             respawn_data: data_spawn.clone(),
@@ -511,6 +511,7 @@ impl World {
             reporter,
             loaded_entities: Vec::new(),
             spawn_original: hooks.spawn_original,
+            spawn_debug: hooks.spawn_debug,
             created: is_created,
             bonus_chest: settings.bonus_chest,
             saved_tickets,
@@ -611,8 +612,6 @@ pub struct LevelSetup {
     pub sea_level: i32,
     pub border: WorldBorder,
     pub weather: LevelWeather,
-    pub debug: bool,
-    pub biome_seed: i64,
     pub sequences: SharedSequences,
     pub loot: loot_world::LootWorld,
     pub follow_ups: follow_ups::FollowUps,
@@ -648,9 +647,8 @@ impl Level {
             fixed_environment: environment::Environment::fixed(setup.dimension_type),
             command_blocks: command_block::CommandBlocks::default(),
             block_entity_rules: block_entities::BlockEntityRules::default(),
-            biome_seed: setup.biome_seed,
             sound_seeds: RefCell::new(LegacyRandom::new(unique_seed())),
-            blocks: LevelBlocks::new(setup.debug),
+            blocks: LevelBlocks::new(),
             handling_tick: false,
             piston_no_clip: std::cell::Cell::new(None),
             empty_time: 0,
@@ -676,7 +674,7 @@ impl Level {
             generator: setup.generator,
             protos: Default::default(),
             drafts: Default::default(),
-            biome_copies: Default::default(),
+            lent_noise: generation::LentNoise::default(),
             blending: generation::BlendingCache::default(),
             worldgen_entities: WorldgenEntities::default(),
             light: light::LevelLight::new(setup.dimension_type),
@@ -708,9 +706,11 @@ impl Level {
     }
 
     pub fn increment_inhabited_time(&mut self, pos: (i32, i32)) {
-        if let Some(Slot::Loaded { chunk, .. }) = self.chunks.get_mut(&pos) {
-            Arc::make_mut(chunk).kept.inhabited_time += 1;
-        }
+        self.chunks.inhabit(&pos);
+    }
+
+    pub fn chunk_writes(&self) -> u64 {
+        self.chunks.writes()
     }
 
     pub(crate) fn loaded_chunk(&self, x: i32, z: i32) -> Option<&Chunk> {

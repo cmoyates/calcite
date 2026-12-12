@@ -6,11 +6,15 @@ use super::level::{block_pos, state_name};
 use super::{Pos, type_name};
 use crate::log;
 use crate::world::{Level, World};
-use crate::world::interaction::{self, is_true, within_border};
+use crate::world::interaction::{self, is_true, within_edges};
 use crate::world::containers::ShulkerPush;
+use super::Data;
+use crate::world::chunk_slots::Kept;
+use crate::world::hoppers::{HopperMemo, counts_down};
 use crate::world::pistons::PistonStep;
 
 const HAS_RECORD: &str = "has_record";
+const PLAYLIST_MODE: &str = "playlist_mode";
 const POTENT_SULFUR_STATE: &str = "potent_sulfur_state";
 const DRY: &str = "dry";
 const CREAKING_HEART_STATE: &str = "creaking_heart_state";
@@ -39,6 +43,7 @@ pub enum Ticker {
     Furnace,
     Brewing,
     Jukebox,
+    JukeboxPlaylist,
     Campfire,
     Gateway,
     Vibrations,
@@ -58,6 +63,7 @@ pub enum Ticker {
 fn ticker(kind: u16, state: BlockState) -> Option<Ticker> {
     match type_name(kind) {
         "minecraft:jukebox" if is_true(state, HAS_RECORD) => Some(Ticker::Jukebox),
+        "minecraft:jukebox" if is_true(state, PLAYLIST_MODE) => Some(Ticker::JukeboxPlaylist),
         "minecraft:piston" => Some(Ticker::MovingPiston),
         "minecraft:hopper" => Some(Ticker::Hopper),
         "minecraft:shulker_box" => Some(Ticker::ShulkerBox),
@@ -89,6 +95,7 @@ struct Bound {
     kind: u16,
     warned: bool,
     cooking_hint: Option<Arc<str>>,
+    slot: usize,
 }
 
 #[derive(Default)]
@@ -105,6 +112,7 @@ pub struct Tickers {
     list: Vec<u64>,
     pending: Vec<u64>,
     at: crate::world::pos_hash::PosMap<Pos, u64>,
+    memos: Vec<HopperMemo>,
     ticking: bool,
     pass: Option<Pass>,
 }
@@ -132,15 +140,46 @@ impl Tickers {
             bound.ticker = Some(ticker);
             bound.kind = kind;
             bound.cooking_hint = None;
+            self.forget_memo(id);
             return;
         }
         let id = self.free.pop().unwrap_or_else(|| {
             self.bound.push(None);
             self.bound.len() as u64 - 1
         });
-        self.bound[id as usize] = Some(Bound { pos, ticker: Some(ticker), kind, warned: false, cooking_hint: None });
+        self.bound[id as usize] = Some(Bound { pos, ticker: Some(ticker), kind, warned: false, cooking_hint: None, slot: usize::MAX });
+        self.forget_memo(id);
         self.at.insert(pos, id);
         if self.ticking { self.pending.push(id) } else { self.list.push(id) }
+    }
+
+    pub(in crate::world) fn slot_hint(&self, id: u64) -> usize {
+        self.bound(id).map_or(usize::MAX, |bound| bound.slot)
+    }
+
+    pub(in crate::world) fn hopper_memo(&self, id: u64) -> HopperMemo {
+        self.memos.get(id as usize).copied().unwrap_or_default()
+    }
+
+    pub(in crate::world) fn set_hopper_memo(&mut self, id: u64, memo: HopperMemo) {
+        let at = id as usize;
+        if self.memos.len() <= at {
+            self.memos.resize(at + 1, HopperMemo::default());
+        }
+        self.memos[at] = memo;
+    }
+
+    fn forget_memo(&mut self, id: u64) {
+        if let Some(memo) = self.memos.get_mut(id as usize) {
+            *memo = HopperMemo::default();
+        }
+    }
+
+    pub(in crate::world) fn ticked_valid(&mut self, id: u64, slot: usize) {
+        if let Some(bound) = self.bound_mut(id) {
+            bound.warned = false;
+            bound.slot = slot;
+        }
     }
 
     pub(in crate::world) fn cooking_hint(&self, id: u64) -> Option<Arc<str>> {
@@ -199,6 +238,7 @@ impl Level {
     fn tick_block_entities(&mut self, runs: bool, can_tick: impl Fn(&Level, (i32, i32)) -> bool) -> Option<BlockEntityStep> {
         let mut pass = self.tickers.pass.take().unwrap_or_else(|| self.tickers.start_pass());
         let mut last_chunk = None;
+        let edges = self.border.edges();
         loop {
             if runs && (self.has_reaching_effects() || self.has_touched_loose_items()) {
                 self.tickers.pass = Some(pass);
@@ -223,7 +263,8 @@ impl Level {
                     ticking
                 }
             };
-            if ticking && within_border(&self.border, pos)
+            if ticking && within_edges(edges, f64::from(pos[0]), f64::from(pos[2]))
+                && !(ticker == Ticker::Hopper && self.count_down_hoppers(&mut pass, edges))
                 && let Some(step) = self.tick_bound(id, pos, ticker, kind)
             {
                 self.tickers.pass = Some(pass);
@@ -235,7 +276,49 @@ impl Level {
         None
     }
 
+    fn count_down_hoppers(&mut self, pass: &mut Pass, edges: ([f64; 2], [f64; 2])) -> bool {
+        let first = pass.next - 1;
+        let Some(start) = self.tickers.bound(pass.list[first]).map(|bound| bound.pos).filter(|&pos| self.is_in_valid_bounds(pos)) else {
+            return false;
+        };
+        let key = (start[0] >> 4, start[2] >> 4);
+        let game_time = self.game_time();
+        let (bottom, top) = (self.min_y(), self.max_y());
+        let Level { chunks, tickers, .. } = self;
+        let Some(Kept { chunk, entities, .. }) = chunks.kept_mut(&key) else {
+            return false;
+        };
+        let mut at = first;
+        while let Some(&id) = pass.list.get(at)
+            && let Some(bound) = tickers.bound_mut(id)
+            && bound.ticker == Some(Ticker::Hopper)
+            && (bound.pos[0] >> 4, bound.pos[2] >> 4) == key
+            && (bottom..=top).contains(&bound.pos[1])
+            && within_edges(edges, f64::from(bound.pos[0]), f64::from(bound.pos[2]))
+            && chunk.block((bound.pos[0] & 15) as usize, bound.pos[1], (bound.pos[2] & 15) as usize).block_entity_type() == Some(bound.kind)
+            && let Some((entity, slot)) = entities.get_mut_unrevised(bound.pos, bound.slot)
+            && let Data::Hopper(hopper) = &mut entity.data
+            && counts_down(hopper, game_time)
+        {
+            bound.warned = false;
+            bound.slot = slot;
+            if at != first {
+                pass.kept.push(id);
+                pass.next += 1;
+            }
+            at += 1;
+        }
+        if at == first {
+            return false;
+        }
+        self.touch_chunk(key);
+        true
+    }
+
     fn tick_bound(&mut self, id: u64, pos: Pos, ticker: Ticker, kind: u16) -> Option<BlockEntityStep> {
+        if ticker == Ticker::Hopper && self.tick_hopper_quickly(id, pos, kind) {
+            return None;
+        }
         let state = self.block(pos);
         if state.block_entity_type() != Some(kind) {
             if let Some(bound) = self.tickers.bound_mut(id)
@@ -263,6 +346,7 @@ impl Level {
             Ticker::Beacon => self.tick_beacon(pos),
             Ticker::Crafter => self.tick_crafter(pos),
             Ticker::Jukebox => self.tick_jukebox(pos),
+            Ticker::JukeboxPlaylist => self.tick_jukebox_playlist(pos),
             Ticker::Campfire => self.tick_campfire(pos, id),
             Ticker::Gateway => self.tick_gateway(pos),
             Ticker::Vibrations => self.tick_vibrations(pos),

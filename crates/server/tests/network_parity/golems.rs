@@ -51,6 +51,10 @@ const GUARD: &str = "summon iron_golem 24.5 -59 0.5 {Silent:1b,Rotation:[-90f,0f
 const SETTLE_TICKS: u64 = 1;
 const FIGHT_TICKS: u64 = 300;
 const FIGHT_CHECKS: &[&str] = &["execute if entity @e[type=zombie]", "execute if entity @e[type=iron_golem,nbt={Health:100.0f}]"];
+const TARGET: &str = r#"summon zombie 29.5 -59 0.5 {NoAI:1b,Silent:1b,PersistenceRequired:1b,Rotation:[90f,0f],attributes:[{id:"minecraft:knockback_resistance",base:1.0d}]}"#;
+const THROWER: &str = "summon snow_golem 24.5 -59 0.5 {Silent:1b,Rotation:[-90f,0f]}";
+const THROW_TICKS: u64 = 200;
+const THROW_CHECKS: &[&str] = &["execute if entity @e[type=zombie,nbt={HurtTime:0s}]", "execute if entity @e[type=snowball]"];
 const CELL: &[&str] = &[
     "gamerule random_tick_speed 0",
     "gamerule mob_drops false",
@@ -82,13 +86,19 @@ const WORKSHOP: &[&str] = &[
     "tick freeze",
     "setblock 24 -60 0 minecraft:snow_block",
     "setblock 24 -59 0 minecraft:snow_block",
-    "setblock 24 -58 0 minecraft:carved_pumpkin",
+];
+// Golems built by these heads start their trackers here: synced in phase with BUILT, so every dying golem's first
+// attribute sync lands on the same stepped tick (otherwise its interval phase follows wall-clock command timing).
+const SNOW_HEAD: &str = "setblock 24 -58 0 minecraft:carved_pumpkin";
+const IRON_FRAME: &[&str] = &[
     "setblock 28 -60 0 minecraft:iron_block",
     "fill 27 -59 0 29 -59 0 minecraft:iron_block",
     "setblock 28 -58 0 minecraft:jack_o_lantern[facing=west]",
     "setblock 32 -60 0 minecraft:iron_block",
     "fill 32 -59 -1 32 -59 1 minecraft:iron_block",
-    "setblock 32 -58 0 minecraft:carved_pumpkin",
+];
+const IRON_HEAD: &str = "setblock 32 -58 0 minecraft:carved_pumpkin";
+const UNFINISHED: &[&str] = &[
     "setblock 36 -60 0 minecraft:iron_block",
     "fill 35 -59 0 37 -59 0 minecraft:iron_block",
     "setblock 35 -60 0 minecraft:stone",
@@ -120,7 +130,7 @@ const RESAVE: &[&str] = &[
 ];
 
 pub fn compare(vanilla: SocketAddr, ours: SocketAddr) -> Vec<String> {
-    compare_scattered_scenarios((vanilla, None), (ours, None), "golems", &[(OPERATOR, fight), (OPERATOR, trail), (OPERATOR, drown), (OPERATOR, build)])
+    compare_scattered_scenarios((vanilla, None), (ours, None), "golems", &[(OPERATOR, fight), (OPERATOR, throw), (OPERATOR, trail), (OPERATOR, drown), (OPERATOR, build)])
 }
 
 pub fn compare_care(vanilla: SocketAddr, ours: SocketAddr) -> Vec<String> {
@@ -157,6 +167,17 @@ fn fight(session: &mut Session) {
     finish(session, summoned);
 }
 
+fn throw(session: &mut Session) {
+    session.transcript.confirm_teleports = true;
+    console::run(session, ARENA);
+    let summoned = synced_command(session, TARGET, SETTLE);
+    step_ticks_in_phase(session, summoned, SETTLE_TICKS);
+    command_in_phase(session, summoned, THROWER, SETTLE);
+    step_ticks_in_phase(session, summoned, THROW_TICKS);
+    console::run(session, THROW_CHECKS);
+    finish(session, summoned);
+}
+
 fn trail(session: &mut Session) {
     session.transcript.confirm_teleports = true;
     console::run(session, CELL);
@@ -178,8 +199,13 @@ fn drown(session: &mut Session) {
 fn build(session: &mut Session) {
     session.transcript.confirm_teleports = true;
     session.transcript.hidden_mover_kinds.extend([type_id(IRON_GOLEM), type_id(SNOW_GOLEM)]);
+    session.transcript.attributes_last = true;
     console::run(session, WORKSHOP);
-    let summoned = synced_command(session, BUILT, SETTLE);
+    let summoned = synced_command(session, SNOW_HEAD, SETTLE);
+    console::run(session, IRON_FRAME);
+    command_in_phase(session, summoned, IRON_HEAD, SETTLE);
+    console::run(session, UNFINISHED);
+    command_in_phase(session, summoned, BUILT, SETTLE);
     console::run(session, BUILT_CHECKS);
     finish(session, summoned);
 }

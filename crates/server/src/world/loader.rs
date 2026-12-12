@@ -3,7 +3,7 @@ use std::sync::Arc;
 use calcite_data::DimensionType;
 use calcite_nbt::{Compound, Tag};
 use calcite_structures::{Problem, References, StructureStart, load_structures};
-use calcite_world::{Chunk, Loaded, Recoverable, parse};
+use calcite_world::{Chunk, Loaded, Recoverable, STATUS, parse};
 use calcite_worldgen::blending::Packed;
 
 use super::chunk_map::ChunkStatus;
@@ -88,15 +88,11 @@ fn load(nbt: Result<Option<Compound>, String>, source: &Source, x: i32, z: i32) 
             return Outcome::Absent;
         }
     };
-    let Some(status) = nbt.string("Status").filter(|status| !status.is_empty()) else {
+    let Some(status) = nbt.string(STATUS).filter(|status| !status.is_empty()) else {
         log::error(&format!("Chunk file at [{x}, {z}] is missing level data, skipping"));
         return Outcome::Absent;
     };
-    let status = match status.contains(':') {
-        true => ChunkStatus::named(status),
-        false => ChunkStatus::named(&format!("minecraft:{status}")),
-    };
-    let status = status.unwrap_or(ChunkStatus::Empty);
+    let status = ChunkStatus::read(status).unwrap_or(ChunkStatus::Empty);
     let stored = (nbt.int("xPos").unwrap_or(0), nbt.int("zPos").unwrap_or(0));
     if stored != (x, z) {
         log::error(&format!("Chunk file at [{x}, {z}] is in the wrong location; relocating. (Expected [{x}, {z}], got [{}, {}])", stored.0, stored.1));

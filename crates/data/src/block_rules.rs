@@ -82,6 +82,7 @@ pub enum ShapeRule {
     Tripwire,
     NetherPortal,
     Beehive,
+    Jukebox,
     BigDripleaf,
     BigDripleafStem,
     ChorusFlower,
@@ -120,7 +121,7 @@ pub enum FallRule {
     Honey,
     Farmland,
     TurtleEgg,
-    PointedDripstone,
+    Stalagmite,
     PowderSnow,
 }
 
@@ -128,6 +129,16 @@ pub enum FallRule {
 pub enum BounceRule {
     Silent,
     ShelfMushroom,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FellFromRule {
+    Ladder,
+    Vines,
+    WeepingVines,
+    TwistingVines,
+    Scaffolding,
+    OtherClimbable,
 }
 
 pub(crate) struct BlockRules {
@@ -141,6 +152,7 @@ pub(crate) struct BlockRules {
     pub(crate) turns_into: i32,
     pub(crate) bounce_restitution: f32,
     pub(crate) bounce: BounceRule,
+    pub(crate) fell_from: FellFromRule,
 }
 
 impl Block {
@@ -175,6 +187,10 @@ impl Block {
 
     pub fn bounce_rule(self) -> BounceRule {
         self.rules().bounce
+    }
+
+    pub fn fell_from_rule(self) -> FellFromRule {
+        self.rules().fell_from
     }
 
     pub fn turns_into(self) -> Option<Block> {
@@ -246,6 +262,10 @@ impl BlockState {
 
     pub fn in_rails(self) -> bool {
         self.tag_flag(tag_flags::RAILS)
+    }
+
+    pub fn resets_fall_damage(self) -> bool {
+        self.tag_flag(tag_flags::FALL_DAMAGE_RESETTING)
     }
 
     pub fn in_fences(self) -> bool {

@@ -22,7 +22,6 @@ use crate::outbox::Outbox;
 use login::LoginState;
 
 
-const CHALLENGE_BYTES: usize = 4;
 const RATE_PERIOD: std::time::Duration = std::time::Duration::from_secs(1);
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -41,6 +40,12 @@ enum Phase {
     Login(LoginState),
     Configuration,
     Play,
+}
+
+struct PendingEncryption {
+    keys: calcite_protocol::session_keys::SessionKeys,
+    ivs: calcite_protocol::session_keys::StreamIvs,
+    profile: Option<crate::messages::Profile>,
 }
 
 struct Compression {
@@ -62,7 +67,8 @@ struct Connection<'a> {
     link: Arc<Link>,
     closed_by: Option<Component>,
     requested_name: Option<String>,
-    challenge: [u8; CHALLENGE_BYTES],
+    exchange: Option<crate::session_keys::Exchange>,
+    pending: Option<PendingEncryption>,
     cipher: Option<Cipher>,
 }
 
@@ -95,7 +101,8 @@ pub async fn run(
         link: Arc::new(Link::default()),
         closed_by: None,
         requested_name: None,
-        challenge: [0; CHALLENGE_BYTES],
+        exchange: None,
+        pending: None,
         cipher: None,
     };
     let reason = connection.serve(stream, &outbox).await;
@@ -134,8 +141,10 @@ impl Connection<'_> {
                     deadline = Instant::now() + crate::clock::real(self.state.read_timeout);
                     if first_read {
                         first_read = false;
-                        if let Some(reply) = self.legacy_reply(&buffer) {
-                            let _ = stream.write_all(&reply).await;
+                        if let Some(answer) = self.legacy_reply(&buffer) {
+                            if let Some(reply) = answer {
+                                let _ = stream.write_all(&reply).await;
+                            }
                             return closed_by_client();
                         }
                     }
@@ -172,15 +181,23 @@ impl Connection<'_> {
         }
     }
 
-    fn legacy_reply(&self, buffer: &[u8]) -> Option<Vec<u8>> {
-        if !self.state.live.replies_to_status() {
+    fn legacy_reply(&self, buffer: &[u8]) -> Option<Option<Vec<u8>>> {
+        if !self.state.live.replies_to_status() || !self.state.legacy_status {
             return None;
         }
+        let ping = legacy::detect(buffer)?;
+        let host = match &ping {
+            LegacyPing::Since1_4(Some(host)) => Some(host.as_str()),
+            _ => None,
+        };
+        if !self.state.accepts_connection(host).ok()? {
+            return Some(None);
+        }
         let replies = self.state.replies.current();
-        Some(match legacy::detect(buffer)? {
+        Some(Some(match ping {
             LegacyPing::Before1_3 => replies.legacy_before_1_3.clone(),
-            LegacyPing::Since1_4 => replies.legacy_since_1_4.clone(),
-        })
+            LegacyPing::Since1_4(_) => replies.legacy_since_1_4.clone(),
+        }))
     }
 
     fn receive_frames(&mut self, buffer: &mut Vec<u8>) -> Flow {
@@ -264,15 +281,7 @@ impl Connection<'_> {
                     return self.fail(&error);
                 }
             }
-            Command::Compress(threshold) => {
-                self.send(&calcite_protocol::login::login_compression(threshold));
-                self.compression = Some(Compression {
-                    threshold: usize::try_from(threshold)
-                        .expect("the game compresses at 0 or more"),
-                    compressor: Compressor::default(),
-                    decompressor: Decompressor::default(),
-                });
-            }
+            Command::ApplyEncryption(profile) => return self.apply_encryption(profile),
             Command::FinishLogin(packet) => {
                 self.send(&packet);
                 self.phase = Phase::Login(LoginState::Switching);
@@ -287,6 +296,16 @@ impl Connection<'_> {
             }
         }
         Flow::Continue
+    }
+
+    fn enable_compression(&mut self) {
+        if let Some(threshold) = self.state.compression_threshold {
+            self.compression = Some(Compression {
+                threshold,
+                compressor: Compressor::default(),
+                decompressor: Decompressor::default(),
+            });
+        }
     }
 
     fn send(&mut self, packet: &[u8]) {
@@ -353,6 +372,7 @@ impl Connection<'_> {
                 LoginState::Hello
                 | LoginState::Key
                 | LoginState::Authenticating
+                | LoginState::ApplyingEncryption
                 | LoginState::Verifying,
             ) => self.send(
                 &calcite_protocol::login::login_disconnect(reason)

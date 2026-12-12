@@ -1,3 +1,4 @@
+use calcite_math::JavaFloat;
 use calcite_data::{Block, recipes, registry};
 use crate::{BonusFormula, FunctionKind, LootFunction, item_modifier};
 use calcite_items::enchanting::{EnchantRandom, select_enchantments};
@@ -50,7 +51,7 @@ pub(crate) fn apply<R: LootRandom>(function: &LootFunction, mut stack: ItemStack
             let min = min.as_ref().map(|min| int(min, context));
             let max = max.as_ref().map(|max| int(max, context));
             stack.count = match (min, max) {
-                (Some(min), Some(max)) => stack.count.max(min).min(max),
+                (Some(min), Some(max)) => stack.count.clamp(min, max.max(min)),
                 (Some(min), None) => stack.count.max(min),
                 (None, Some(max)) => stack.count.min(max),
                 (None, None) => stack.count,
@@ -98,7 +99,7 @@ pub(crate) fn apply<R: LootRandom>(function: &LootFunction, mut stack: ItemStack
             if stack.is_damageable() {
                 let max = stack.max_damage();
                 let base = if *add { 1.0 - stack.damage_value() as f32 / max as f32 } else { 0.0 };
-                let kept = 1.0 - (float(damage, context) + base).clamp(0.0, 1.0);
+                let kept = 1.0 - (float(damage, context) + base).java_clamp(0.0, 1.0);
                 stack.set_damage_value((kept * max as f32).floor() as i32);
             } else {
                 context.params.level.log_warn(&format!("Couldn't set damage of loot item {}", stack_text(&stack)));

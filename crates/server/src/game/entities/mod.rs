@@ -146,7 +146,7 @@ mod tick;
 mod ticking;
 mod vibrations;
 pub mod vehicle;
-pub use vibrations::{ENTITY_DAMAGE, ENTITY_DIE, PROJECTILE_LAND, attributed_event, block_landed, game_event, game_event_on, projectile_land, projectile_owner, shot, vibration_source};
+pub use vibrations::{ENTITY_DAMAGE, ENTITY_DIE, PROJECTILE_LAND, attributed_event, killed_event, block_landed, game_event, game_event_on, projectile_land, projectile_owner, shot, vibration_source};
 mod worldgen;
 
 use std::collections::HashMap;
@@ -176,7 +176,7 @@ pub use crystal::hide_bottom as hide_crystal_bottom;
 pub use entity::{Behavior, Entity, insecure_uuid};
 pub use naming::Title;
 pub use tick::Effect;
-pub use flying::arrow_airspace;
+pub use flying::lance_airspace;
 use falling::FallingState;
 use projectile::{ProjectileState, Throwable};
 use tnt::TntState;
@@ -230,9 +230,10 @@ pub struct Entities {
     listening: listening::Listening,
     dragon_parts: calcite_java::OpenHashMap<i32, i32>,
     limbs: HashMap<i32, Entity>,
-    pub(in crate::game) collidables: bool,
+    collidable_count: u32,
     order_version: u64,
     forgotten: Vec<i32>,
+    last_forgotten: Option<Box<Entity>>,
     kind_counts: Vec<u32>,
     tag_index: std::cell::RefCell<tag_index::TagIndex>,
 }
@@ -248,6 +249,10 @@ impl Entities {
 
     pub fn all(&self) -> impl Iterator<Item = &Entity> {
         self.members.values().map(|entity| &**entity)
+    }
+
+    pub(in crate::game) fn collidables(&self) -> bool {
+        self.collidable_count > 0
     }
 
     pub fn of_kinds(&self, wanted: impl Fn(usize) -> bool) -> impl Iterator<Item = &Entity> {
@@ -296,6 +301,7 @@ impl Entities {
             self.kind_counts.resize(entity.kind + 1, 0);
         }
         self.kind_counts[entity.kind] += 1;
+        self.collidable_count += u32::from(collidable_kind(entity.kind));
         self.members.insert(id, Box::new(entity));
         self.listen(id);
     }
@@ -306,7 +312,20 @@ impl Entities {
         Some(entity)
     }
 
+    pub(in crate::game) fn resettle(&mut self, id: i32) {
+        let Some(entity) = self.members.get(&id) else {
+            return;
+        };
+        self.reaches.settle(entity);
+        if section_key(block_of(entity.body.position)) != entity.section
+            && let Some(entity) = self.take(id)
+        {
+            self.restore(entity);
+        }
+    }
+
     pub(in crate::game) fn restore(&mut self, mut entity: Box<Entity>) {
+        entity.own_parts = None;
         self.reaches.settle(&entity);
         self.index_restored_tags(entity.id, &entity.tags);
         let section = section_key(block_of(entity.body.position));
@@ -329,6 +348,7 @@ impl Entities {
     pub fn forget(&mut self, id: i32) {
         if let Some(entity) = self.members.remove(&id) {
             self.kind_counts[entity.kind] -= 1;
+            self.collidable_count -= u32::from(collidable_kind(entity.kind));
             self.unindex_uuid(entity.uuid, id);
             self.tag_index.get_mut().forgotten(self.order_version, id, entity.tags.iter());
             self.unindex_parts(&entity);
@@ -342,7 +362,12 @@ impl Entities {
                 let forgotten: crate::world::pos_hash::PosSet<i32> = self.forgotten.drain(..).collect();
                 self.drop_absent_from_order(|id| forgotten.contains(id));
             }
+            self.last_forgotten = Some(entity);
         }
+    }
+
+    pub fn last_forgotten(&self, id: i32) -> Option<&Entity> {
+        self.last_forgotten.as_deref().filter(|entity| entity.id == id)
     }
 
     pub(super) fn drop_absent_from_order(&mut self, candidate: impl Fn(&i32) -> bool) {
@@ -682,4 +707,8 @@ impl Game {
     pub(in crate::game) fn entity_ticking(&self, level: usize, chunk: (i32, i32)) -> bool {
         self.shared.world.levels[level].chunk_map.in_entity_ticking_range(chunk)
     }
+}
+
+fn collidable_kind(kind: usize) -> bool {
+    boat::is_boat(kind) || minecart::is_minecart(kind) || [mob::SHULKER, mob::HAPPY_GHAST].contains(&calcite_data::entity_types()[kind].name)
 }
